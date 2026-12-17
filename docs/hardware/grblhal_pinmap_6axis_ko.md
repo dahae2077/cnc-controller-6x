@@ -19,12 +19,11 @@
 - **배향 및 표기 기준**:
   - 보드 **뒷면(핀 이름 실크가 적힌 면)을 위**로 놓았을 때 상단이 `SWD 4핀`·카메라 커넥터, 하단이 `USB-C`·`MicroSD` 슬롯임.
   - 캐리어 보드에 실제 배선하는 **GrblHAL 확정 기능 핀(`48핀`)** 및 **전원/접지(`5V` 2핀, `GND` 5핀)**는 상세 사양을 표기하고, 사용하지 않는 미배선(`NC`/온보드 점유/예비) 패드는 실크 인쇄 이름만 표기함.
-  - **핀 내압 표기 (`FT` / `TT`)**: **`FT`**(Five-volt Tolerant)는 `5V` 입력까지 견디는 핀, **`TT`**(Three-volt Tolerant)는 `3.3V` 전용 핀(`PA4`/`PA5` DAC 겸용 등, `5V` 인가 금지)을 의미함.
   - **주의 (`1행` 전원 핀 필수 확인)**: 실물 보드 최상단 **`1행`**(좌측 `GND / 5V`, 우측 `GND / 3V3`)은 상단 커넥터 간섭으로 패드 옆 실크가 생략되고 아래쪽 지시선(`G [5V]`, 백색 점)으로 표기되어 있으므로 **캐리어 보드 핀헤더 설계 시 반드시 `1행`부터 `22행`까지 총 22행(좌 44핀, 우 44핀)**으로 설계해야 함.
 - **기능별 하드웨어 및 GrblHAL 설정 요약**:
   - **6축 서보 드라이버 (`12핀`, `16`~`22행`)**: 외부 라인드라이버(`AM26LS31` 등) 입력 연결 기준 (`A=M3`, `B=M4`, `C=M5`). 공용 `STEP_ENABLE`은 미할당(서보 드라이버 측 24V 하드와이어링/토글 스위치 처리).
   - **Ethernet (`W5500` · `SPI4` · `6핀`, `17`~`19행`)**: 온보드 `0.96" TFT LCD (J3)` 미장착 확정으로 단일 블록 최단거리 배선 (`#define ETHERNET_ENABLE 1`, `#define _WIZCHIP_ 5500`, `#define SPI_ENABLE 1`, `#define SPI_PORT 4`).
-  - **PC817 포토커플러 모듈 입력 (`8핀`, Active-LOW)**: 전 채널 **순수 5V 내압(`FT`) 디지털 GPIO** 배정 (온보드 풀업/아날로그 스위치/DFU 부트로더 간섭 0%). 시중 PC817 모듈 사용 기준(모듈 출력측 `VCC = 3.3V` 연결, **STM32 내부 풀업 활성화**로 단선/미장착 시 플로팅 방지).
+  - **PC817 포토커플러 모듈 입력 (`8핀`, Active-LOW)**: 전 채널 **순수 5V 내압(5V 내성) 디지털 GPIO** 배정 (온보드 풀업/아날로그 스위치/DFU 부트로더 간섭 0%). 시중 PC817 모듈 사용 기준(모듈 출력측 `VCC = 3.3V` 연결, **STM32 내부 풀업 활성화**로 단선/미장착 시 플로팅 방지).
   - **릴레이 모듈 출력 (`4핀`, 4채널, 우측 `13`·`14`·`16행`)**: 시중 릴레이 모듈 사용 기준 (`CH1`: `SPINDLE_ENABLE`, `CH2`: `SPINDLE_DIR`, `CH3`: `COOLANT_FLOOD + MIST` 통합 1채널, `CH4`: `AUX_RELAY`).
   - **스핀들 VFD용 RS-485 Modbus (`3핀`, `USART1`)**: `SERIAL_PORT 1` 할당, 추후 RS-485 트랜시버 경유 VFD Modbus RTU 연결.
   - **6축 개별 MPG 핸드휠 및 배율/활성화 입력 (`15핀`)**:
@@ -36,28 +35,28 @@
 
 | 행 | 좌측 헤더 바깥 | 좌측 헤더 안쪽 | 우측 헤더 안쪽 | 우측 헤더 바깥 | 행 |
 | :-: | :--- | :--- | :--- | :--- | :-: |
-| **1** | **GND**<br>공통 접지 *(실크 `G` 지시선)* | **5V**<br>외부 5V 전원 입력 *(실크 `5V`, 쇼트키 경유)* | **GND**<br>공통 접지 *(백색 점 표시)* | **3V3** *(NC · 미연결)*<br>외부 역공급 금지 | **1** |
-| **2** | **E1** — `Y_LIMIT` (`FT`)<br>`INT(1)`<br>Active-LOW | **E0** — `X_LIMIT` (`FT`)<br>`INT(0)`<br>Active-LOW | E2 | E3 | **2** |
-| **3** | **B9** — `MPG_SCALE_X100`<br>배율 선택 · Active-LOW (`COM=GND`)<br>온보드 `4.7kΩ` PU 내장 (외장 PU 불필요,`LOW`=`×100`, 둘 다 `HIGH`=기본 `×1` 폴백) | **B8** — `MPG_SCALE_X10`<br>배율 선택 · Active-LOW (`COM=GND`)<br>온보드 `4.7kΩ` PU 내장 (외장 PU 불필요,`LOW`=`×10`) | **E4** — `MPG_C_A` (`FT`)<br>C축 MPG A상 (`GPIOE[4]`) | **E5** — `MPG_C_B` (`FT`)<br>C축 MPG B상 (`GPIOE[5]`) | **3** |
-| **4** | **B7** — `Z_LIMIT` (`FT`)<br>`INT(7)`<br>Active-LOW | B6 | **E6** — `A_LIMIT` (`FT`)<br>`INT(6)`<br>Active-LOW | VB | **4** |
+| **1** | **GND** | **5V**<br>외부 5V 전원 입력 | **GND** | **3V3** <br>연결 하지말것 | **1** |
+| **2** | **E1** — `Y_LIMIT` (5V 내성)<br>`INT(1)`<br>Active-LOW | **E0** — `X_LIMIT` (5V 내성)<br>`INT(0)`<br>Active-LOW | E2 | E3 | **2** |
+| **3** | **B9** — `MPG_SCALE_X100`<br>배율 선택 · Active-LOW (`COM=GND`)<br>온보드 `4.7kΩ` PU 내장 (외장 PU 불필요,`LOW`=`×100`, 둘 다 `HIGH`=기본 `×1` 폴백) | **B8** — `MPG_SCALE_X10`<br>배율 선택 · Active-LOW (`COM=GND`)<br>온보드 `4.7kΩ` PU 내장 (외장 PU 불필요,`LOW`=`×10`) | **E4** — `MPG_C_A` (5V 내성)<br>C축 MPG A상 (`GPIOE[4]`) | **E5** — `MPG_C_B` (5V 내성)<br>C축 MPG B상 (`GPIOE[5]`) | **3** |
+| **4** | **B7** — `Z_LIMIT` (5V 내성)<br>`INT(7)`<br>Active-LOW | B6 | **E6** — `A_LIMIT` (5V 내성)<br>`INT(6)`<br>Active-LOW | VB | **4** |
 | **5** | **B5** — `RS485_DE`<br>`DE / ~RE` 방향 제어 (RS-485 모듈) | B4 | C13 | NR | **5** |
-| **6** | B3 | D7 | **C0** — `MPG_B_A` (`FT`)<br>B축 MPG A상 (`GPIOC[0]`) | **C1** — `MPG_B_B` (`FT`)<br>B축 MPG B상 (`GPIOC[1]`) | **6** |
-| **7** | D6 | **D5** — `RESET / E-STOP` (`FT`)<br>`INT(5)`<br>Active-LOW | C2 | C3 | **7** |
-| **8** | D4 | **D3** — `B_LIMIT` (`FT`)<br>`INT(3)`<br>Active-LOW | **GND**<br>공통 접지 | V+ | **8** |
-| **9** | D2 | D1 | **A0** — `MPG_X_A` (`FT`)<br>X축 MPG A상 (`GPIOA[0]`) | **A1** — `MPG_X_B` (`FT`)<br>X축 MPG B상 (`GPIOA[1]`) | **9** |
-| **10** | **D0** — `MPG_ENABLE`<br>MPG 활성화 인터록 · Active-LOW<br>STM32 내부 풀업 활성화 — ON(`LOW`) 시에만 조그 허용 | C12 | **A2** — `MPG_Y_A` (`FT`)<br>Y축 MPG A상 (`GPIOA[2]`) | **A3** — `MPG_Y_B` (`FT`)<br>Y축 MPG B상 (`GPIOA[3]`) | **10** |
-| **11** | C11 | C10 | **A4** — `MPG_Z_A` (`TT`)<br>Z축 MPG A상 (`GPIOA[4]`, 3.3V 전용) | **A5** — `MPG_Z_B` (`TT`)<br>Z축 MPG B상 (`GPIOA[5]`, 3.3V 전용) | **11** |
-| **12** | **A15** — `PROBE` (`FT`)<br>`INT(15)`<br>Active-LOW | A12 | **A6** — `MPG_A_A` (`FT`)<br>A축 MPG A상 (`GPIOA[6]`) | **A7** — `MPG_A_B` (`FT`)<br>A축 MPG B상 (`GPIOA[7]`) | **12** |
+| **6** | B3 | D7 | **C0** — `MPG_B_A` (5V 내성)<br>B축 MPG A상 (`GPIOC[0]`) | **C1** — `MPG_B_B` (5V 내성)<br>B축 MPG B상 (`GPIOC[1]`) | **6** |
+| **7** | D6 | **D5** — `RESET / E-STOP` (5V 내성)<br>`INT(5)`<br>Active-LOW | C2 | C3 | **7** |
+| **8** | D4 | **D3** — `B_LIMIT` (5V 내성)<br>`INT(3)`<br>Active-LOW | **GND**<br>공통 접지 | V+ | **8** |
+| **9** | D2 | D1 | **A0** — `MPG_X_A` (5V 내성)<br>X축 MPG A상 (`GPIOA[0]`) | **A1** — `MPG_X_B` (5V 내성)<br>X축 MPG B상 (`GPIOA[1]`) | **9** |
+| **10** | **D0** — `MPG_ENABLE`<br>MPG 활성화 인터록 · Active-LOW<br>STM32 내부 풀업 활성화 — ON(`LOW`) 시에만 조그 허용 | C12 | **A2** — `MPG_Y_A` (5V 내성)<br>Y축 MPG A상 (`GPIOA[2]`) | **A3** — `MPG_Y_B` (5V 내성)<br>Y축 MPG B상 (`GPIOA[3]`) | **10** |
+| **11** | C11 | C10 | **A4** — `MPG_Z_A`<br>Z축 MPG A상 (`GPIOA[4]`, 3.3V 전용) | **A5** — `MPG_Z_B`<br>Z축 MPG B상 (`GPIOA[5]`, 3.3V 전용) | **11** |
+| **12** | **A15** — `PROBE` (5V 내성)<br>`INT(15)`<br>Active-LOW | A12 | **A6** — `MPG_A_A` (5V 내성)<br>A축 MPG A상 (`GPIOA[6]`) | **A7** — `MPG_A_B` (5V 내성)<br>A축 MPG B상 (`GPIOA[7]`) | **12** |
 | **13** | A11 | **A10** — `RS485_RX`<br>`USART1_RX` (`AF7`)<br>VFD Modbus RTU 수신 (`RO`, STM32 내부 풀업 활성화) | **C4** — `COOLANT_FLOOD + MIST`<br>플러드/미스트 통합 릴레이 모듈 | C5 | **13** |
-| **14** | **A9** — `RS485_TX`<br>`USART1_TX` (`AF7`)<br>VFD Modbus RTU 송신 (`DI`) | **A8** — `C_LIMIT` (`FT`)<br>`INT(8)`<br>Active-LOW | **B0** — `SPINDLE_DIR`<br>스핀들 정/역회전 릴레이 모듈 | **B1** — `SPINDLE_ENABLE`<br>스핀들 ON/OFF 릴레이 모듈 (`TIM3_CH4` PWM 전환 가능) | **14** |
+| **14** | **A9** — `RS485_TX`<br>`USART1_TX` (`AF7`)<br>VFD Modbus RTU 송신 (`DI`) | **A8** — `C_LIMIT` (5V 내성)<br>`INT(8)`<br>Active-LOW | **B0** — `SPINDLE_DIR`<br>스핀들 정/역회전 릴레이 모듈 | **B1** — `SPINDLE_ENABLE`<br>스핀들 ON/OFF 릴레이 모듈 (`TIM3_CH4` PWM 전환 가능) | **14** |
 | **15** | C9 | C8 | B2 | E7 | **15** |
 | **16** | **C7** — `C_DIR`<br>C축 방향 출력 | **C6** — `C_STEP`<br>C축 스텝 펄스 출력 | **E8** — `AUX_RELAY`<br>범용 보조 릴레이 모듈 (`M62`~`M65`, 집진기/브레이크 등) | E9 | **16** |
 | **17** | **D15** — `A_DIR`<br>A축 방향 출력 | **D14** — `A_STEP`<br>A축 스텝 펄스 출력 | E10 | **E11** — `ETH_CS`<br>온보드 `100kΩ` PU(`R41`) 내장 (부팅 시 자동 `HIGH` 유지, 외장 PU 불필요) | **17** |
 | **18** | D13 | D12 | **E12** — `ETH_SCK`<br>`SPI4_SCK` (`AF5`)<br>W5500 SPI 클럭 (`DMA1_Stream5/6` 지원) | **E13** — `ETH_MISO`<br>`SPI4_MISO` (`AF5`)<br>W5500 SPI MISO | **18** |
-| **19** | D11 | **D10** — `ETH_INT` (`FT`)<br>`INT(10)`<br>W5500 인터럽트 입력 (전용 EXTI 라인) | **E14** — `ETH_MOSI`<br>`SPI4_MOSI` (`AF5`)<br>W5500 SPI MOSI | **E15** — `ETH_RST`<br>`W5500 RSTn` 하드웨어 리셋 제어 (소프트 리셋 먹통 방지) | **19** |
+| **19** | D11 | **D10** — `ETH_INT` (5V 내성)<br>`INT(10)`<br>W5500 인터럽트 입력 (전용 EXTI 라인) | **E14** — `ETH_MOSI`<br>`SPI4_MOSI` (`AF5`)<br>W5500 SPI MOSI | **E15** — `ETH_RST`<br>`W5500 RSTn` 하드웨어 리셋 제어 (소프트 리셋 먹통 방지) | **19** |
 | **20** | **D9** — `B_DIR`<br>B축 방향 출력 | **D8** — `B_STEP`<br>B축 스텝 펄스 출력 | **B10** — `Z_STEP`<br>Z축 스텝 펄스 출력 | **B11** — `Z_DIR`<br>Z축 방향 출력 | **20** |
-| **21** | **B15** — `X_STEP`<br>X축 스텝 펄스 출력 | **B14** — `X_DIR`<br>X축 방향 출력 | **3V3** *(NC · 미연결)*<br>외부 역공급 금지 | **5V**<br>외부 5V 전원 입력 *(쇼트키 경유)* | **21** |
-| **22** | **B13** — `Y_STEP`<br>Y축 스텝 펄스 출력 | **B12** — `Y_DIR`<br>Y축 방향 출력 | **GND**<br>공통 접지 | **GND** *(사각 패드)*<br>공통 접지 | **22** |
+| **21** | **B15** — `X_STEP`<br>X축 스텝 펄스 출력 | **B14** — `X_DIR`<br>X축 방향 출력 | **3V3** <br>연결 하지말것 | **5V**<br>외부 5V 전원 입력 | **21** |
+| **22** | **B13** — `Y_STEP`<br>Y축 스텝 펄스 출력 | **B12** — `Y_DIR`<br>Y축 방향 출력 | **GND** | **GND** | **22** |
 
 ---
 
