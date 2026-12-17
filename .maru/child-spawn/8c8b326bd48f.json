@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "parent": "47c1b398-305c-449d-8bd9-920d994042a3",
+  "preset": "UpStage Mini 4.5",
+  "text": "spec: header pinout(2×22 물리 핀 번호)을 스키매틱 PDF에서 추출해 핀맵 문서 §4를 채운다\nknown: docs/hardware/weact_h750vb_pinmap.md 는 텍스트 소스(omv_boardconfig.h·pins.csv·mpconfigboard.h)만 반영 · §4는 \"물리 핀 번호 없음\" · 스키매틱 = References/MiniSTM32H7xx-1.0/HDK/STM32H750VB SchDoc V10.pdf (텍스트 도구로 추출 안 됨)\nverify: 문서 §4 표 행 수 == 스키매틱 헤더 핀 수, 카운트 명령 결과를 보고에 인용\n\nTask: one extraction attempt, then stop and report either way.\n- Scratch only under $env:TEMP\\m45 (never in the workspace).\n- Try PDF text extraction first (e.g. python + pypdf/pdfplumber if present, or pdftotext). If text is empty, try one render-to-image path only if a tool already exists on the machine; otherwise stop.\n- If a pin list comes out: edit docs/hardware/weact_h750vb_pinmap.md §4 (replace the \"not written here\" text with a table: header · position · port.pin · source page/signal) and add provenance to docs/hardware/weact_h750vb_pinmap_src.md §2 + remove those rows from its \"unconfirmed\" list. Do not touch §2·§3 or any other file.\n- If extraction fails: do NOT edit the docs. Report «blocked: <tool tried> <error>» in one line.\nReport exactly 4 lines: done <file:line> <change> · files: <paths> · test: <count command + result> · next: <one line>.\nstart: docs/hardware/weact_h750vb_pinmap.md §4 Header pinout\nverify: §4 표 행 수 == 스키매틱 헤더 핀 수",
+  "requestedAt": "2026-12-16T21:57:46.3912330+00:00",
+  "state": "spawned",
+  "child": "03f76198-b079-4249-ade4-e3fc72629835",
+  "reason": "",
+  "settledAt": "2026-12-16T21:57:47.8811158+00:00",
+  "at": "47c1b398-305c-449d-8bd9-920d994042a3",
+  "title": "WeAct 헤더 핀 번호 추출",
+  "scope": [
+    "docs/hardware/weact_h750vb_pinmap.md",
+    "docs/hardware/weact_h750vb_pinmap_src.md"
+  ],
+  "tools": [
+    "bash",
+    "read_file",
+    "write_file",
+    "edit_file",
+    "mcp__maru__seek",
+    "mcp__maru__reportToParent"
+  ],
+  "id": "8c8b326bd48f"
+}

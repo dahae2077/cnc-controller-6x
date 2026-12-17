@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "rep-af4adb6a",
+  "child": "03f76198-b079-4249-ade4-e3fc72629835",
+  "parent": "47c1b398-305c-449d-8bd9-920d994042a3",
+  "kind": "done",
+  "text": "턴을 마쳤다 — 보고 없이 끝나 마루이 마지막 답으로 적었다: done docs/hardware/weact_h750vb_pinmap.md:0 no edit — blocked: pypdf text mode returns \"P1 Header 22X2\" / \"P2 Header 22X2\" / \"P3 Header 4H\" labels but page 1 co…",
+  "detail": "",
+  "requestedAt": "2026-12-16T22:07:25.6638188+00:00",
+  "state": "recorded",
+  "reason": "The maru wrote it at turn end — it stays even though the worker never called the tool",
+  "settledAt": "2026-12-16T22:07:25.6638188+00:00"
+}

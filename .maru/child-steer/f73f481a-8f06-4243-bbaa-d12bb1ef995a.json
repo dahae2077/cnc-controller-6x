@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "child": "f73f481a-8f06-4243-bbaa-d12bb1ef995a",
+  "parent": "47c1b398-305c-449d-8bd9-920d994042a3",
+  "text": "WORKER: stop PDF parsing. Next turn — 3 steps only, then report. Step 1 (one seek call): References/MiniSTM32H7xx-1.0/SDK/openmv/Ports — read Ports/omv/boards/WeActStudioSTM32H7xx/omv_boardconfig.h (pin defines), Ports/micropython/boards/WeActStudioSTM32H7xx/pins.csv, mpconfigboard.h; these hold the pin map in text. Step 2 (two write_file): docs/hardware/weact_h750vb_pinmap.md (1. Overview · 2. Pins from omv_boardconfig.h · 3. Pins from pins.csv/mpconfigboard.h · 4. Header pinout only if a source lists it · 5. Verification; each row cites source file:line or symbol; no top management table, no revision history) and docs/hardware/weact_h750vb_pinmap_src.md (provenance per row + \"unconfirmed\" list). Step 3: one shell count of table rows, then the 4-line report: done <files> · files: <paths> · test: <count result> · next: <one line>. No other tool calls; no scratch files in the workspace.",
+  "requestedAt": "2026-12-16T21:39:14.3454327+00:00",
+  "state": "delivered",
+  "reason": "도는 턴에 끼워 넣었다 — 턴은 계속 돈다 — 이번 턴에 전달됨",
+  "delivered": true,
+  "itemId": "steer-2",
+  "settledAt": "2026-12-16T21:39:15.6281530+00:00"
+}

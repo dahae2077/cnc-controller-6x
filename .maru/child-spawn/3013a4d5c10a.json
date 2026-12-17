@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "parent": "6bdd1415-1a61-4267-bf5e-cf068d2be4f8",
+  "preset": "Normal",
+  "text": "start: docs/hardware/weact_h750vb_pinmap.md\nverify: doc exists, every table row has port pin, no invented pin\nscope: docs/hardware/grblhal_pinmap.md\ntext: |-\n  task: write ONE final pin map doc docs/hardware/grblhal_pinmap.md for GrblHAL firmware on WeAct STM32H750VB coreboard (V10). source = docs/hardware/weact_h750vb_pinmap.md + docs/hardware/weact_h750vb_pinmap_src.md only (do NOT open References SDK floods).\n  content: §1 header P1/P2 44-pin table (pin number, port.pin, board net, note) · §2 board-fixed/peripheral nets (QSPI flash, SPI flash, SDMMC1, USB, LED PE3, KEY PC13, TFT J3) · §3 free GPIO on headers · §4 GrblHAL signal proposal table: X/Y/Z step·dir·enable, limit X/Y/Z, probe, reset/feed hold/cycle start, spindle PWM + dir, coolant, MPG/encoder, UART (USB-CDC or UART1), SD card — each row port.pin or 'unassigned'.\n  rule: no new pins invented; anything not in source docs → row value 'TBD' with reason. GrblHAL driver/board-map file names may be cited as 'to create' only.\n  rule: keep provenance cites (file:line) per section pointer to the source doc §; do not duplicate full 103-row channel table.\n  rule: English telegraph, no filler, tables only. 2 files written max.",
+  "requestedAt": "2026-12-17T04:14:49.9790207+00:00",
+  "state": "spawned",
+  "child": "efb3a6cd-cc32-4ce7-a7eb-391bb49994f7",
+  "reason": "",
+  "settledAt": "2026-12-17T04:14:51.7346888+00:00",
+  "at": "6bdd1415-1a61-4267-bf5e-cf068d2be4f8",
+  "title": "GrblHAL 최종 핀맵 문서 작성",
+  "id": "3013a4d5c10a"
+}

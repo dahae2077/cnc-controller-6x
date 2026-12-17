@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "parent": "6bdd1415-1a61-4267-bf5e-cf068d2be4f8",
+  "child": "efb3a6cd-cc32-4ce7-a7eb-391bb49994f7",
+  "requestedAt": "2026-12-17T04:15:08.1538415+00:00",
+  "state": "stopped",
+  "reason": "턴을 취소하고 엔진 세션을 내렸다(수면) — 대화·노드·스트림·줄은 남고 임차는 놓았다. 보내면 같은 sessionId 로 깨어난다",
+  "settledAt": "2026-12-17T04:15:09.8128851+00:00",
+  "asleep": true
+}
