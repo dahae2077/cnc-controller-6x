@@ -80,7 +80,6 @@ static struct {
 
 static bool dhcp = false;
 static char IPAddress[IP4ADDR_STRLEN_MAX], if_name[NETIF_NAMESIZE] = "";
-static stream_type_t active_stream = StreamType_Null;
 static network_services_t services = {0}, allowed_services;
 static nvs_address_t nvs_address;
 static network_settings_t ethernet, network;
@@ -149,16 +148,20 @@ static network_info_t *get_info (const char *interface)
 static void report_options (bool newopt)
 {
     if(!newopt && get_info(if_name)) {
-        char dbg[80];
+        char dbg[128];
         hal.stream.write("[WIZCHIP:");
         hal.stream.write(_WIZCHIP_ID_);
         hal.stream.write("]" ASCII_EOL);
         sprintf(dbg, "[WIZINIT:err=%d,ver=0x%02X,up=%d]" ASCII_EOL, wizchip_init_res, wizchip_last_version, network_status.interface_up);
         hal.stream.write(dbg);
-        sprintf(dbg, "[WIZDIAG:sr=%lu,ok=%lu,fail=%lu,drp=%lu,lsr=0x%02X,lv=0x%02X]" ASCII_EOL,
+        char nip[IP4ADDR_STRLEN_MAX] = "";
+        if(netif_default)
+            ip4addr_ntoa_r(netif_ip_addr4(netif_default), nip, sizeof(nip));
+        sprintf(dbg, "[WIZDIAG:sr=%lu,ok=%lu,fail=%lu,drp=%lu,lsr=0x%02X,lv=0x%02X,lnk=%d,tel=%d,nip=%s]" ASCII_EOL,
                 (unsigned long)wiz_diag.sr_err, (unsigned long)wiz_diag.reopen_ok,
                 (unsigned long)wiz_diag.reopen_fail, (unsigned long)wiz_diag.rx_drop,
-                wiz_diag.last_sr, wiz_diag.last_ver);
+                wiz_diag.last_sr, wiz_diag.last_ver,
+                network_status.link_up, services.telnet, nip);
         hal.stream.write(dbg);
     }
 
@@ -312,7 +315,7 @@ static void link_status_callback (struct netif *netif)
 
         status_event_publish(changed);
 
-        if(network_status.link_up && network.ip_mode == IpMode_Static)
+        if(network_status.link_up && (network.ip_mode == IpMode_Static || netif_ip_addr4(netif)->addr != 0))
             netif_status_callback(netif);
     }
 }
@@ -321,7 +324,10 @@ static void link_check (void *data)
 {
     int8_t link_ok = false;
 
-    ctlwizchip(CW_GET_PHYLINK, &link_ok);
+    if(ctlwizchip(CW_GET_PHYLINK, &link_ok) != 0) {
+        task_add_delayed(link_check, NULL, LINK_CHECK_INTERVAL);
+        return;
+    }
 
     wiz_PhyConf cf;
 
@@ -340,6 +346,8 @@ static void link_check (void *data)
 
     task_add_delayed(link_check, NULL, LINK_CHECK_INTERVAL);
 }
+
+static ISR_CODE void ISR_FUNC(irq_handler)(void);
 
 static void enet_process (void *data)
 {
@@ -367,6 +375,7 @@ static void enet_process (void *data)
             packet.len = 0;
             if(socket(SOCKET_MACRAW, Sn_MR_MACRAW, network.telnet_port, 0x00) >= 0) {
                 wiz_diag.reopen_ok++;
+                wizchip_gpio_interrupt_initialize(SOCKET_MACRAW, irq_handler);
             } else {
                 wiz_diag.reopen_fail++;
             }
