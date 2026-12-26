@@ -1,8 +1,9 @@
-param(
+﻿param(
     [string]$Env = "weact_mini_h743_6axis",
     [switch]$BuildOnly,
     [switch]$FlashOnly,
-    [int]$Speed = 1000
+    [int]$Speed = 1000,
+    [int]$Jobs = 4
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,8 +60,8 @@ function Find-OpenOcd {
 $pio = Find-PioCommand
 
 if (-not $FlashOnly) {
-    Write-Host "==> Build: $Env" -ForegroundColor Cyan
-    & $pio.Exe @($pio.Args) run -d $SrcDir -e $Env
+    Write-Host "==> Build: $Env (-j $Jobs)" -ForegroundColor Cyan
+    & $pio.Exe @($pio.Args) run -d $SrcDir -e $Env -j $Jobs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
