@@ -1,0 +1,11 @@
+{
+  "name": "04_check_mode_errors",
+  "description": "$C Check Mode 진입, 정상/오류 G-code 검증 및 종료",
+  "steps": [
+    { "send": "$C", "expect_any": ["ok", "Check"] },
+    { "send": "G0 X10 Y10", "expect_any": ["ok"] },
+    { "send": "G1 X20 F500", "expect_any": ["ok"] },
+    { "send": "G999", "expect_any": ["error:"] },
+    { "send": "$C", "expect_any": ["ok", "GrblHAL", "Grbl"] }
+  ]
+}

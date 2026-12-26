@@ -1,9 +1,0 @@
-{
-  "version": 1,
-  "parent": "6bdd1415-1a61-4267-bf5e-cf068d2be4f8",
-  "child": "efb3a6cd-cc32-4ce7-a7eb-391bb49994f7",
-  "requestedAt": "2026-12-17T04:15:36.6880158+00:00",
-  "state": "removed",
-  "reason": "정리 순서 queue → lease → parked → build — 노드를 dropped 로 남겼다(지우지 않는다)",
-  "settledAt": "2026-12-17T04:15:37.7162687+00:00"
-}

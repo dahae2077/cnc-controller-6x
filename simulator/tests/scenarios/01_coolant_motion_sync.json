@@ -1,0 +1,12 @@
+{
+  "name": "01_coolant_motion_sync",
+  "description": "모션과 주변장치(M8/M9 Flood Coolant) 동기화 및 상태 리포트 검증",
+  "steps": [
+    { "send": "G90 G21", "expect_any": ["ok"] },
+    { "send": "M8", "expect_any": ["ok"] },
+    { "send": "G1 X10 Y10 F1000", "expect_any": ["ok"] },
+    { "send": "?", "expect_any": ["A:F", "<Idle", "<Run"] },
+    { "send": "M9", "expect_any": ["ok"] },
+    { "send": "G0 X0 Y0", "expect_any": ["ok"] }
+  ]
+}

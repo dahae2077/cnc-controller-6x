@@ -1,0 +1,12 @@
+{
+  "name": "02_feed_hold_resume",
+  "description": "Feed Hold(!) 진입 및 Cycle Start(~) 복구 시퀀스 검증",
+  "steps": [
+    { "send": "G90 G21", "expect_any": ["ok"] },
+    { "send": "G1 X50 F300", "expect_any": ["ok"] },
+    { "send": "!", "expect_any": [""], "delay_s": 0.05 },
+    { "send": "?", "expect_any": ["<Hold", "<Idle"] },
+    { "send": "~", "expect_any": [""], "delay_s": 0.05 },
+    { "send": "?", "expect_any": ["<Run", "<Idle"] }
+  ]
+}

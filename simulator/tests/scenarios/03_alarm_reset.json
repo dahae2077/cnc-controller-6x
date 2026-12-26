@@ -1,0 +1,9 @@
+{
+  "name": "03_alarm_reset",
+  "description": "Soft Reset(\\x18) 및 언락($X) 복구 검증",
+  "steps": [
+    { "send": "\\x18", "expect_any": ["GrblHAL", "Grbl"] },
+    { "send": "$X", "expect_any": ["ok"] },
+    { "send": "?", "expect_any": ["<Idle"] }
+  ]
+}
