@@ -20,7 +20,7 @@ function Find-PioCommand {
         "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
     )
     foreach ($py in $candidates) {
-        if (Test-Path $py) {
+        if (Test-Path -LiteralPath $py) {
             & $py -m platformio --version *> $null
             if ($LASTEXITCODE -eq 0) {
                 return @{ Exe = $py; Args = @("-m", "platformio") }
@@ -50,7 +50,7 @@ function Find-OpenOcd {
     $pkgDir = Join-Path $env:USERPROFILE ".platformio\packages\tool-openocd"
     $exe = Join-Path $pkgDir "bin\openocd.exe"
     $scripts = Join-Path $pkgDir "openocd\scripts"
-    if (Test-Path $exe) {
+    if (Test-Path -LiteralPath $exe) {
         return @{ Exe = $exe; Scripts = $scripts }
     }
 
@@ -70,7 +70,7 @@ if ($BuildOnly) {
     exit 0
 }
 
-if (-not (Test-Path $ElfPath)) {
+if (-not (Test-Path -LiteralPath $ElfPath)) {
     throw "펌웨어 ELF 파일이 없습니다: $ElfPath"
 }
 
