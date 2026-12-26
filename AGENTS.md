@@ -16,7 +16,10 @@
 - 쿨런트·스핀들 등 주변장치(`src/grbl/peripherals/`)는 단순 I/O가 아니라 **모션 버퍼 동기화, 켜짐 지연(`on_delay`), 상태 복구, 실시간 리포트**와 연동되므로 코어 프로토콜 흐름을 깨지 않도록 주의한다.
 
 ## 3. 빌드 및 검증
-- **펌웨어 빌드**: `src/platformio.ini` 또는 STM32CubeIDE 설정을 사용한다.
+- **펌웨어 빌드**: `src/platformio.ini` 또는 STM32CubeIDE 설정을 사용한다. 기본 타깃 환경은 `weact_mini_h743_6axis`.
+- **빌드/플래시 스크립트**: 프로젝트 루트의 `.\flash.ps1`을 사용한다 (`-BuildOnly`, `-FlashOnly`, `-Env <name>`, `-Speed <kHz>` 지원).
+  - 이 PC의 PlatformIO는 `PATH`가 아니라 `C:\Python315\python.exe -m platformio`로 설치되어 있다.
+  - 피코프로브(CMSIS-DAP v2, `VID:PID=0x2e8a:0x000c`) 플래시는 `src/platformio.ini`의 `upload_protocol = stlink`를 수정하지 않고 `%USERPROFILE%\.platformio\packages\tool-openocd\bin\openocd.exe`로 직접 수행한다.
 - **PC 검증**: G-code 파싱·플래너·상태 머신 검증 시 `simulator/` 및 Check Mode(`$C`)를 활용한다.
 
 ## 4. 작업 및 응답 스타일 (바이브코딩 환경 / 독자 개발 노선)
