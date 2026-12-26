@@ -25,6 +25,7 @@
   - 이 PC의 PlatformIO는 `PATH`가 아니라 `C:\Python315\python.exe -m platformio`로 설치되어 있다.
   - 피코프로브(CMSIS-DAP v2, `VID:PID=0x2e8a:0x000c`) 플래시는 `src/platformio.ini`의 `upload_protocol = stlink`를 수정하지 않고 `%USERPROFILE%\.platformio\packages\tool-openocd\bin\openocd.exe`로 직접 수행한다.
 - **PC 검증**: G-code 파싱·플래너·상태 머신 검증 시 `simulator/` 및 Check Mode(`$C`)를 활용한다.
+- **실보드 통신 기본 채널**: G-code 기반 테스트는 **이더넷(Telnet, `tools/scan_grblhal.py`로 IP 탐색)**을 기본으로 사용한다. 펌웨어 자체 진단은 시리얼/SWD를 허용한다.
 
 ## 4. 작업 및 응답 스타일 (바이브코딩 환경 / 독자 개발 노선)
 - 이 프로젝트는 **AI 에이전트 기반 바이브코딩 환경**이며, 업스트림(`grblHAL/core`) 동기화가 필요 없는 **독자 개발 포크**이다.
