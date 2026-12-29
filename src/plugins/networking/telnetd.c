@@ -46,6 +46,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "telnetd.h"
 #include "networking.h"
 #include "protocol.h"
+#include "state_machine.h"
 
 #ifndef TELNETD_TCP_PRIO
 #define TELNETD_TCP_PRIO TCP_PRIO_MIN
@@ -53,6 +54,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #ifndef TELNETD_POLL_INTERVAL
 #define TELNETD_POLL_INTERVAL 2
+#endif
+
+#ifndef TELNETD_JOG_RX_TIMEOUT_MS
+#define TELNETD_JOG_RX_TIMEOUT_MS 1500U
 #endif
 
 typedef struct {
@@ -72,6 +77,7 @@ typedef struct
     stream_rx_buffer_t rxbuf;
     stream_tx_buffer_t txbuf;
     TickType_t lastSendTime;
+    uint32_t lastRxTime;
     err_t lastErr;
     uint8_t errorCount;
 } sessiondata_t;
@@ -85,6 +91,7 @@ PROGMEM static const sessiondata_t defaultSettings =
     .rxbuf = {0},
     .txbuf = {0},
     .lastSendTime = 0,
+    .lastRxTime = 0,
     .errorCount = 0,
     .lastErr = ERR_OK
 };
@@ -334,6 +341,8 @@ FLASHMEM static err_t telnet_recv (void *arg, struct tcp_pcb *pcb, struct pbuf *
 
     } else if(session->packet.p == NULL) {
 
+        session->lastRxTime = hal.get_elapsed_ticks();
+
         struct pbuf *q = p;
         uint8_t *payload = q->payload;
         uint_fast16_t len = q->len, taken = 0;
@@ -426,6 +435,7 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
     memcpy(session, &defaultSettings, sizeof(sessiondata_t));
 
     session->pcb = pcb;
+    session->lastRxTime = hal.get_elapsed_ticks();
 
     tcp_accepted(pcb);
     tcp_setprio(pcb, TELNETD_TCP_PRIO);
@@ -435,7 +445,9 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
     tcp_sent(pcb, telnet_sent);
     tcp_arg(pcb, &streamSession);
 #if LWIP_TCP_KEEPALIVE
-//??    pcb->keep_idle = pcb->keep_intvl = 3000;
+    pcb->keep_idle = TCP_KEEPIDLE_DEFAULT;
+    pcb->keep_intvl = TCP_KEEPINTVL_DEFAULT;
+    pcb->keep_cnt = TCP_KEEPCNT_DEFAULT;
     ip_set_option(pcb, SOF_KEEPALIVE);
 #endif
 
@@ -461,6 +473,15 @@ FLASHMEM void telnet_stream_handler (sessiondata_t *session)
     if(session->pcb->keep_cnt == session->pcb->keep_cnt_sent) {
         telnet_close_conn(session, session->pcb);
         return;
+    }
+#endif
+
+#if TELNETD_JOG_RX_TIMEOUT_MS
+    // Safety dead-man watchdog: cancel active jog if no RX activity (heartbeat/? poll/command) arrives
+    if((state_get() & STATE_JOG) &&
+       (uint32_t)(hal.get_elapsed_ticks() - session->lastRxTime) >= TELNETD_JOG_RX_TIMEOUT_MS) {
+        protocol_cancel_jog();
+        session->lastRxTime = hal.get_elapsed_ticks();
     }
 #endif
 
