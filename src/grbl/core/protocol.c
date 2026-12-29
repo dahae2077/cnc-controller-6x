@@ -54,6 +54,11 @@ typedef union {
 
 extern void task_execute_on_startup (void);
 
+#if OTA_ENABLE
+extern bool ota_plugin_handle_raw_line (const char *line);
+extern bool ota_plugin_is_motion_locked (void);
+#endif
+
 static struct line {
     uint_fast16_t pos;
     line_flags_t flags;
@@ -252,6 +257,12 @@ bool protocol_main_loop (void)
                     gc_state.last_error = Status_Overflow;
                 else if(*line.data == '\0') // Empty line. For syncing purposes.
                     gc_state.last_error = Status_OK;
+#if OTA_ENABLE
+                else if(!strncmp(line.data, "$OTA:", 5) && ota_plugin_handle_raw_line(line.data)) {
+                    line.pos = line.flags.value = 0;
+                    continue;
+                }
+#endif
                 else if(*line.data == '$') {// grblHAL '$' system command
                     if((gc_state.last_error = system_execute_line(line.data, hal.stream.write)) == Status_LimitsEngaged) {
                         system_raise_alarm(Alarm_LimitsEngaged);
@@ -261,6 +272,10 @@ bool protocol_main_loop (void)
                     gc_state.last_error = grbl.on_user_command(line.data);
                 else if(state_get() & (line.flags.is_demarcate_command ? STATE_JOG : (STATE_ALARM|STATE_ESTOP|STATE_JOG))) // Everything else is gcode. Block if in alarm, eStop or jog mode.
                     gc_state.last_error = Status_SystemGClock;
+#if OTA_ENABLE
+                else if(ota_plugin_is_motion_locked())
+                    gc_state.last_error = Status_SystemGClock;
+#endif
                 else
 #if COMPATIBILITY_LEVEL == 0
                 if(gc_state.last_error == Status_OK || gc_state.last_error == Status_GcodeToolChangePending) // Block if error is active and not tool change pending.

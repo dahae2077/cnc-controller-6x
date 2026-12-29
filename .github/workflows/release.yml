@@ -1,0 +1,99 @@
+name: Release Firmware (OTA)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build bootloader and OTA app
+        working-directory: src
+        run: |
+          pio run -e weact_mini_h743_6axis_bootloader
+          pio run -e weact_mini_h743_6axis_ota
+
+      - name: Package OTA assets and verify 512 KB limit
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          OUT_DIR="release_assets"
+          mkdir -p "$OUT_DIR"
+
+          APP_BIN="src/.pio/build/weact_mini_h743_6axis_ota/firmware.bin"
+          BL_BIN="src/.pio/build/weact_mini_h743_6axis_bootloader/firmware.bin"
+
+          APP_SIZE=$(stat -c%s "$APP_BIN")
+          MAX_SLOT=524288
+          if [ "$APP_SIZE" -gt "$MAX_SLOT" ]; then
+            echo "ERROR: firmware-app.bin ($APP_SIZE bytes) exceeds 512 KB OTA slot ($MAX_SLOT bytes)"
+            exit 1
+          fi
+
+          cp "$APP_BIN" "$OUT_DIR/firmware-app.bin"
+
+          python3 - <<EOF
+          import hashlib, json, pathlib
+
+          out_dir = pathlib.Path("$OUT_DIR")
+          bl = pathlib.Path("$BL_BIN").read_bytes()
+          app = pathlib.Path("$APP_BIN").read_bytes()
+          assert len(bl) <= 131072, f"Bootloader too large: {len(bl)}"
+
+          factory = bl + (b"\xff" * (131072 - len(bl))) + app
+          (out_dir / "firmware-factory.bin").write_bytes(factory)
+
+          def sha256_hex(b):
+              return hashlib.sha256(b).hexdigest()
+
+          manifest = {
+              "schemaVersion": 1,
+              "version": "$VERSION",
+              "boardId": "cnc-controller-6x",
+              "mcu": "stm32h743",
+              "minHwRevision": 1,
+              "minAppVersion": "0.2.0",
+              "minOtaProtocolVersion": 1,
+              "breakingNvsChange": False,
+              "appBin": {
+                  "name": "firmware-app.bin",
+                  "sizeBytes": len(app),
+                  "sha256": sha256_hex(app),
+              },
+              "factoryBin": {
+                  "name": "firmware-factory.bin",
+                  "sizeBytes": len(factory),
+                  "sha256": sha256_hex(factory),
+              },
+              "notes": f"Release { '$VERSION' }",
+          }
+          manifest_bytes = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+          (out_dir / "manifest.json").write_bytes(manifest_bytes)
+          (out_dir / "manifest.json.sha256").write_text(sha256_hex(manifest_bytes) + "  manifest.json\n")
+          EOF
+
+      - name: Upload GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release_assets/firmware-app.bin
+            release_assets/firmware-factory.bin
+            release_assets/manifest.json
+            release_assets/manifest.json.sha256

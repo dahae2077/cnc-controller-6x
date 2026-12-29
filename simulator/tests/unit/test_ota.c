@@ -1,0 +1,307 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "ota_config.h"
+#include "ota_crypto.h"
+#include "ota_meta.h"
+#include "ota_protocol.h"
+#include "ota_sim_flash.h"
+
+static ota_sim_flash_t sim;
+static char resp_buf[1024];
+static void capture_write (const char *s)
+{
+    size_t cur = strlen(resp_buf);
+    size_t rem = sizeof(resp_buf) - cur - 1U;
+    strncat(resp_buf, s, rem);
+}
+
+static bool always_true (void) { return true; }
+
+static void reset_resp (void)
+{
+    resp_buf[0] = '\0';
+}
+
+/* Spec Section 6 Golden Test Vectors */
+static void test_golden_vectors (void)
+{
+    const uint8_t v1[] = "1234";
+    char b64[32];
+    size_t n = ota_base64_encode(v1, 4, b64, sizeof(b64));
+    assert(n == 8);
+    assert(strcmp(b64, "MTIzNA==") == 0);
+
+    uint8_t dec[16];
+    size_t dec_len = 0;
+    assert(ota_base64_decode(b64, n, dec, sizeof(dec), &dec_len));
+    assert(dec_len == 4 && memcmp(dec, v1, 4) == 0);
+
+    char crc_hex[9];
+    ota_u32_to_hex8(ota_crc32(v1, 4), crc_hex);
+    assert(strcmp(crc_hex, "9be3e0a3") == 0);
+
+    const uint8_t v2[] = "123456789";
+    ota_u32_to_hex8(ota_crc32(v2, 9), crc_hex);
+    assert(strcmp(crc_hex, "cbf43926") == 0);
+
+    uint8_t sha[32];
+    char sha_hex[65];
+    ota_sha256_compute(v2, 9, sha);
+    ota_bytes_to_hex(sha, 32, sha_hex);
+    assert(strcmp(sha_hex, "15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225") == 0);
+
+    /* Strict Base64 rejections */
+    assert(!ota_base64_decode("MTI\n", 4, dec, sizeof(dec), &dec_len));
+    assert(!ota_base64_decode("MTI!", 4, dec, sizeof(dec), &dec_len));
+    assert(!ota_base64_decode("MTIz", 3, dec, sizeof(dec), &dec_len));
+    assert(!ota_base64_decode("MT=A", 4, dec, sizeof(dec), &dec_len));
+}
+
+static void test_staging_range_guard (void)
+{
+    assert(ota_is_staging_addr_valid(OTA_STAGING_ADDR, 32));
+    assert(ota_is_staging_addr_valid(OTA_STAGING_ADDR + OTA_SLOT_SIZE - 32, 32));
+    assert(!ota_is_staging_addr_valid(OTA_BOOTLOADER_ADDR, 32));
+    assert(!ota_is_staging_addr_valid(OTA_ACTIVE_ADDR, 32));
+    assert(!ota_is_staging_addr_valid(OTA_META_ADDR, 32));
+    assert(!ota_is_staging_addr_valid(OTA_NVS_BACKUP_ADDR, 32));
+    assert(!ota_is_staging_addr_valid(OTA_BACKUP_ADDR, 32));
+    assert(!ota_is_staging_addr_valid(OTA_NVS_PRIMARY_ADDR, 32));
+    assert(!ota_is_staging_addr_valid(OTA_STAGING_ADDR + OTA_SLOT_SIZE, 32));
+    assert(!ota_is_staging_addr_valid(OTA_STAGING_ADDR, 0));
+    assert(!ota_is_staging_addr_valid(0xFFFFFFF0UL, 32));
+}
+
+static void upload_dummy_image (ota_proto_ctx_t *ctx, const uint8_t *img, uint32_t size, const char *ver)
+{
+    uint8_t sha[32];
+    char sha_hex[65];
+    ota_sha256_compute(img, size, sha);
+    ota_bytes_to_hex(sha, 32, sha_hex);
+
+    char cmd[OTA_LINE_BUFFER_SIZE];
+    reset_resp();
+    snprintf(cmd, sizeof(cmd), "$OTA:BEGIN %lu %s %s", (unsigned long)size, sha_hex, ver);
+    assert(ota_proto_handle_line(ctx, cmd) == OTA_PROTO_OK);
+    assert(strcmp(resp_buf, "ok OTA 512 524288\r\n") == 0);
+
+    uint32_t seq = 0;
+    for (uint32_t off = 0; off < size; off += OTA_MAX_CHUNK_BYTES) {
+        uint32_t n = (size - off > OTA_MAX_CHUNK_BYTES) ? OTA_MAX_CHUNK_BYTES : (size - off);
+        char crc_hex[9];
+        ota_u32_to_hex8(ota_crc32(img + off, n), crc_hex);
+        char b64[720];
+        assert(ota_base64_encode(img + off, n, b64, sizeof(b64)) > 0);
+        snprintf(cmd, sizeof(cmd), "$OTA:DATA %lu %s %s", (unsigned long)seq, crc_hex, b64);
+
+        reset_resp();
+        assert(ota_proto_handle_line(ctx, cmd) == OTA_PROTO_OK);
+
+        /* Idempotent re-send of the same seq */
+        reset_resp();
+        assert(ota_proto_handle_line(ctx, cmd) == OTA_PROTO_OK);
+        seq++;
+    }
+
+    reset_resp();
+    assert(ota_proto_handle_line(ctx, "$OTA:END") == OTA_PROTO_OK);
+    assert(strcmp(resp_buf, "ok VERIFIED\r\n") == 0);
+}
+
+static void test_identity_and_status (void)
+{
+    ota_sim_flash_init(&sim);
+    const ota_flash_hal_t *flash = ota_sim_flash_bind(&sim);
+
+    ota_proto_callbacks_t cb = { capture_write, always_true, always_true };
+    ota_proto_ctx_t ctx;
+    ota_proto_init(&ctx, flash, &cb);
+
+    char id[160];
+    ota_proto_format_identity(id, sizeof(id));
+    assert(strstr(id, "BOARD:cnc-controller-6x") != NULL);
+    assert(strstr(id, "MCU:stm32h743") != NULL);
+    assert(strstr(id, "OTA:1") != NULL);
+    assert(strstr(id, "SLOT:524288") != NULL);
+
+    reset_resp();
+    assert(ota_proto_handle_line(&ctx, "$OTA:STATUS") == OTA_PROTO_OK);
+    assert(strstr(resp_buf, "[OTA:STATE=IDLE|") != NULL);
+    assert(strstr(resp_buf, "SLOT=524288]") != NULL);
+}
+
+static void test_happy_path_and_manual_rollback (void)
+{
+    ota_sim_flash_init(&sim);
+    const ota_flash_hal_t *flash = ota_sim_flash_bind(&sim);
+
+    /* Seed v1.0.0 Active App (0xAA) and NVS (0x11) */
+    uint8_t nvs_v1[1024];
+    memset(nvs_v1, 0x11, sizeof(nvs_v1));
+    ota_sim_flash_make_dummy_app(&sim, OTA_ACTIVE_ADDR, 1024, 0xAA);
+    ota_sim_flash_write_raw(&sim, OTA_NVS_PRIMARY_ADDR, nvs_v1, sizeof(nvs_v1));
+
+    ota_meta_t meta;
+    ota_meta_init_default(&meta);
+    meta.active_size = 1024;
+    ota_hash_region(flash, OTA_ACTIVE_ADDR, 1024, meta.active_sha256);
+    assert(ota_meta_append(flash, &meta));
+
+    /* Build v1.1.0 image (0xBB) */
+    uint8_t new_img[1024];
+    memset(new_img, 0xBB, sizeof(new_img));
+    uint32_t sp = 0x24070000UL, entry = OTA_ACTIVE_ADDR + 0x201UL;
+    memcpy(new_img, &sp, 4U);
+    memcpy(new_img + 4U, &entry, 4U);
+
+    ota_proto_callbacks_t cb = { capture_write, always_true, always_true };
+    ota_proto_ctx_t ctx;
+    sim.app_mode_guards = true;
+    ota_proto_init(&ctx, flash, &cb);
+
+    upload_dummy_image(&ctx, new_img, sizeof(new_img), "1.1.0");
+
+    reset_resp();
+    assert(ota_proto_handle_line(&ctx, "$OTA:APPLY") == OTA_PROTO_OK);
+    assert(strcmp(resp_buf, "ok REBOOTING\r\n") == 0);
+    assert(ctx.pending_reboot);
+
+    /* Bootloader runs with full flash privileges */
+    sim.app_mode_guards = false;
+    assert(ota_bootloader_process(flash, &meta) == OTA_BOOT_JUMP_APP);
+    assert(meta.state == OTA_STATE_TRIAL_BOOT);
+    assert(meta.boot_attempts == 1);
+    assert(sim.iwdg_enabled);
+
+    /* App boots in TRIAL_BOOT: motion must be locked */
+    sim.app_mode_guards = true;
+    ota_proto_init(&ctx, flash, &cb);
+    assert(ota_proto_is_motion_locked(&ctx));
+
+    /* Confirm update */
+    reset_resp();
+    assert(ota_proto_handle_line(&ctx, "$OTA:CONFIRM") == OTA_PROTO_OK);
+    assert(strcmp(resp_buf, "ok CONFIRMED\r\n") == 0);
+    assert(!ota_proto_is_motion_locked(&ctx));
+
+    /* Simulate v1.1.0 modifying NVS to 0x22 */
+    uint8_t nvs_v2[1024];
+    memset(nvs_v2, 0x22, sizeof(nvs_v2));
+    ota_sim_flash_write_raw(&sim, OTA_NVS_PRIMARY_ADDR, nvs_v2, sizeof(nvs_v2));
+
+    /* Manual rollback restores BOTH v1.0.0 firmware AND v1.0.0 NVS (0x11) */
+    reset_resp();
+    assert(ota_proto_handle_line(&ctx, "$OTA:ROLLBACK") == OTA_PROTO_OK);
+    assert(strcmp(resp_buf, "ok REBOOTING\r\n") == 0);
+
+    sim.app_mode_guards = false;
+    assert(ota_bootloader_process(flash, &meta) == OTA_BOOT_JUMP_APP);
+    assert(meta.state == OTA_STATE_ROLLED_BACK);
+    assert(meta.rollback_reason == OTA_RB_MANUAL);
+    assert(strcmp(meta.active_version, "1.0.0") == 0);
+
+    uint8_t check_app[16], check_nvs[16];
+    assert(flash->read(OTA_ACTIVE_ADDR + 32, check_app, sizeof(check_app)));
+    assert(flash->read(OTA_NVS_PRIMARY_ADDR, check_nvs, sizeof(check_nvs)));
+    assert(check_app[0] == 0xAA);
+    assert(check_nvs[0] == 0x11);
+}
+
+static void test_auto_rollback_on_trial_boot_limit (void)
+{
+    ota_sim_flash_init(&sim);
+    const ota_flash_hal_t *flash = ota_sim_flash_bind(&sim);
+
+    ota_sim_flash_make_dummy_app(&sim, OTA_ACTIVE_ADDR, 512, 0xCC);
+    uint8_t nvs_orig[512];
+    memset(nvs_orig, 0x33, sizeof(nvs_orig));
+    ota_sim_flash_write_raw(&sim, OTA_NVS_PRIMARY_ADDR, nvs_orig, sizeof(nvs_orig));
+
+    ota_meta_t meta;
+    ota_meta_init_default(&meta);
+    meta.active_size = 512;
+    ota_hash_region(flash, OTA_ACTIVE_ADDR, 512, meta.active_sha256);
+    assert(ota_meta_append(flash, &meta));
+
+    uint8_t bad_img[512];
+    memset(bad_img, 0xDD, sizeof(bad_img));
+    uint32_t sp = 0x24070000UL, entry = OTA_ACTIVE_ADDR + 0x201UL;
+    memcpy(bad_img, &sp, 4U);
+    memcpy(bad_img + 4U, &entry, 4U);
+
+    ota_proto_callbacks_t cb = { capture_write, always_true, always_true };
+    ota_proto_ctx_t ctx;
+    sim.app_mode_guards = true;
+    ota_proto_init(&ctx, flash, &cb);
+    upload_dummy_image(&ctx, bad_img, sizeof(bad_img), "2.0.0-bad");
+    assert(ota_proto_handle_line(&ctx, "$OTA:APPLY") == OTA_PROTO_OK);
+
+    sim.app_mode_guards = false;
+    /* Attempt 1, 2, 3 without $OTA:CONFIRM */
+    assert(ota_bootloader_process(flash, &meta) == OTA_BOOT_JUMP_APP);
+    assert(meta.state == OTA_STATE_TRIAL_BOOT && meta.boot_attempts == 1);
+    assert(ota_bootloader_process(flash, &meta) == OTA_BOOT_JUMP_APP);
+    assert(meta.state == OTA_STATE_TRIAL_BOOT && meta.boot_attempts == 2);
+    assert(ota_bootloader_process(flash, &meta) == OTA_BOOT_JUMP_APP);
+    assert(meta.state == OTA_STATE_TRIAL_BOOT && meta.boot_attempts == 3);
+
+    /* Attempt 4 triggers automatic rollback */
+    assert(ota_bootloader_process(flash, &meta) == OTA_BOOT_JUMP_APP);
+    assert(meta.state == OTA_STATE_ROLLED_BACK);
+    assert(meta.rollback_reason == OTA_RB_BOOT_LIMIT);
+
+    uint8_t check[16];
+    assert(flash->read(OTA_ACTIVE_ADDR + 32, check, sizeof(check)));
+    assert(check[0] == 0xCC);
+}
+
+static void test_powerloss_recovery_backing_up (void)
+{
+    ota_sim_flash_init(&sim);
+    const ota_flash_hal_t *flash = ota_sim_flash_bind(&sim);
+
+    ota_sim_flash_make_dummy_app(&sim, OTA_ACTIVE_ADDR, 512, 0x55);
+    ota_meta_t meta;
+    ota_meta_init_default(&meta);
+    meta.active_size = 512;
+    ota_hash_region(flash, OTA_ACTIVE_ADDR, 512, meta.active_sha256);
+    assert(ota_meta_append(flash, &meta));
+
+    uint8_t new_img[512];
+    memset(new_img, 0x66, sizeof(new_img));
+    uint32_t sp = 0x24070000UL, entry = OTA_ACTIVE_ADDR + 0x201UL;
+    memcpy(new_img, &sp, 4U);
+    memcpy(new_img + 4U, &entry, 4U);
+
+    ota_proto_callbacks_t cb = { capture_write, always_true, always_true };
+    ota_proto_ctx_t ctx;
+    sim.app_mode_guards = true;
+    ota_proto_init(&ctx, flash, &cb);
+    upload_dummy_image(&ctx, new_img, sizeof(new_img), "1.2.0");
+    assert(ota_proto_handle_line(&ctx, "$OTA:APPLY") == OTA_PROTO_OK);
+
+    /* Inject power-loss during backup erase; Active must remain untouched */
+    sim.app_mode_guards = false;
+    sim.fault = OTA_FAULT_POWERLOSS_ON_BACKUP_ERASE;
+    assert(ota_bootloader_process(flash, &meta) == OTA_BOOT_JUMP_APP);
+    assert(meta.state == OTA_STATE_IDLE);
+    assert(meta.rollback_reason == OTA_RB_ACTIVE_CORRUPT);
+
+    uint8_t check[16];
+    assert(flash->read(OTA_ACTIVE_ADDR + 32, check, sizeof(check)));
+    assert(check[0] == 0x55);
+}
+
+int main (void)
+{
+    test_golden_vectors();
+    test_staging_range_guard();
+    test_identity_and_status();
+    test_happy_path_and_manual_rollback();
+    test_auto_rollback_on_trial_boot_limit();
+    test_powerloss_recovery_backing_up();
+    printf("All OTA unit tests passed.\n");
+    return 0;
+}

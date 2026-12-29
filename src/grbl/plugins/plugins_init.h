@@ -290,4 +290,9 @@
     odometer_init(); // NOTE: this *must* be last plugin to be initialized as it claims storage at the end of NVS.
 #endif
 
+#if OTA_ENABLE
+    extern void ota_init (void);
+    ota_init();
+#endif
+
 /*EOF*/

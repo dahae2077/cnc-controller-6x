@@ -134,6 +134,17 @@ add_executable(unit_tests
 target_link_libraries(unit_tests PRIVATE grbl m)
 add_test(NAME unit_tests COMMAND unit_tests)
 
+set(OTA_CORE_DIR "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/ota")
+add_executable(test_ota
+    tests/unit/test_ota.c
+    src/ota_sim_flash.c
+    "${OTA_CORE_DIR}/ota_crypto.c"
+    "${OTA_CORE_DIR}/ota_meta.c"
+    "${OTA_CORE_DIR}/ota_protocol.c"
+)
+target_include_directories(test_ota PRIVATE "${OTA_CORE_DIR}" src)
+add_test(NAME test_ota COMMAND test_ota)
+
 add_executable(grblHAL_validator
     src/eeprom.c
     src/grbl_eeprom_extensions.c
