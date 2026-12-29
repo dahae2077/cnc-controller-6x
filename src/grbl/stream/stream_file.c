@@ -61,6 +61,12 @@ static int32_t stream_read_file (void)
                 line.eol_ok = true;
             } else
                 line.eol_ok = false;
+        } else if(!vfs_eof(hal.stream.file)) {
+            /* File read error (not EOF): never execute a truncated G-code line */
+            line.eol_ok = true;
+            system_set_exec_state_flag(EXEC_FEED_HOLD);
+            system_set_exec_alarm(Alarm_AbortCycle);
+            return ASCII_EOF;
         } else if(line.eol_ok) {
             line.eol_ok = false;
             return ASCII_EOF;   // Return end-of-file. grbl.on_file_end() event generated in protocol.c.

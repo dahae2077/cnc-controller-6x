@@ -604,6 +604,9 @@ FLASHMEM status_code_t tc_probe_workpiece (void)
     gc_parser_flags_t flags = {};
     plan_line_data_t plan_data;
 
+    plan_data_init(&plan_data);
+    plan_data.feed_rate = settings.tool_change.seek_rate;
+
 #if COMPATIBILITY_LEVEL <= 1
     if(probe_toolsetter)
         plan_data.condition.probing_toolsetter = grbl.on_probe_toolsetter(next_tool, NULL, system_at_fixture(settings.mode == Mode_Lathe ? X_AXIS : Z_AXIS, CoordinateSystem_G59_3, TOOLSETTER_RADIUS), true);
@@ -613,9 +616,6 @@ FLASHMEM status_code_t tc_probe_workpiece (void)
     system_convert_array_steps_to_mpos(target.values, sys.position);
 
     flags.probe_is_no_error = On;
-
-    plan_data_init(&plan_data);
-    plan_data.feed_rate = settings.tool_change.seek_rate;
 
     set_probe_target(&target, plane.axis_linear);
 

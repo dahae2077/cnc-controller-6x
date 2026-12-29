@@ -430,13 +430,15 @@ FLASHMEM static status_code_t check_status (bool homing)
         status = Status_Reset;
 
     if(status == Status_OK) {
-        if(homing) {
-            if(control_signals.motor_fault)
-                status = Status_MotorFault;
-            else if(!(settings.homing.flags.enabled && (sys.homing.mask || settings.homing.flags.single_axis_commands || settings.homing.flags.manual)))
+        if(control_signals.motor_fault)
+            status = Status_MotorFault;
+        else if(homing) {
+            if(!(settings.homing.flags.enabled && (sys.homing.mask || settings.homing.flags.single_axis_commands || settings.homing.flags.manual)))
                 status = Status_HomingDisabled;
-        } else if(settings.limits.flags.hard_enabled && settings.limits.flags.check_at_init && limit_signals_merge(hal.limits.get_state()).value)
+        } else if(settings.limits.flags.hard_enabled && limit_signals_merge(hal.limits.get_state()).value)
             status = Status_LimitsEngaged;
+        else if(settings.probe.enable_protection && hal.probe.get_state && hal.probe.get_state().triggered)
+            status = Status_SystemGClock;
         else if(limits_homing_required())
             status = Status_HomingRequired;
     }
@@ -449,6 +451,9 @@ FLASHMEM static status_code_t disable_lock (sys_state_t state, char *args)
     status_code_t retval = Status_OK;
 
     if(state & (STATE_ALARM|STATE_ESTOP)) {
+
+        if(state == STATE_ESTOP && settings.flags.no_unlock_after_estop)
+            return Status_EStop;
 
         if((retval = check_status(false)) == Status_OK) {
             state_set(STATE_IDLE);
@@ -766,8 +771,8 @@ FLASHMEM static status_code_t set_startup_line (sys_state_t state, char *args, u
     if(args == NULL)
         return Status_InvalidStatement;
 
-    // Store startup line [IDLE Only] Prevents motion during ALARM.
-    if(*args && !(state == STATE_IDLE || (state & (STATE_ALARM|STATE_ESTOP|STATE_CHECK_MODE))))
+    // Store startup line [IDLE or CHECK_MODE only] Prevents motion/spindle execution during ALARM/ESTOP.
+    if(*args && !(state == STATE_IDLE || state == STATE_CHECK_MODE))
         return Status_IdleError;
 
     status_code_t retval = Status_OK;

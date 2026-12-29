@@ -319,7 +319,8 @@ void state_set (sys_state_t new_state)
                 break;
 
             case STATE_HOLD:
-                if(!((sys_state & STATE_JOG) || sys.override.control.feed_hold_disable) ||
+                if(sys.flags.soft_limit ||
+                    !((sys_state & STATE_JOG) || sys.override.control.feed_hold_disable) ||
                       (pending_state == STATE_HOLD && sys.flags.feed_hold_pending)) {
                     if(!initiate_hold(new_state)) {
                         sys.holding_state = Hold_Complete;

@@ -178,6 +178,9 @@ err_t netif_output(struct netif *netif, struct pbuf *p)
 
     for (struct pbuf *q = p; q != NULL; q = q->next)
     {
+        if (tot_len + q->len > sizeof(tx_frame))
+            return ERR_BUF;
+
         memcpy(tx_frame + tot_len, q->payload, q->len);
 
         tot_len += q->len;
@@ -194,11 +197,7 @@ err_t netif_output(struct netif *netif, struct pbuf *p)
         tot_len = 60;
     }
 
-/*    uint32_t crc = ethernet_frame_crc(tx_frame, tot_len);
-
-    send_len = */ send_lwip(0, tx_frame, tot_len);
-
-    return ERR_OK;
+    return (send_lwip(0, tx_frame, tot_len) < 0) ? ERR_IF : ERR_OK;
 }
 /*
 void netif_link_callback(struct netif *netif)

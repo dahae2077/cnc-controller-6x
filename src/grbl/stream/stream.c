@@ -26,6 +26,7 @@
 #include "modbus.h"
 #include "protocol.h"
 #include "task.h"
+#include "motion_control.h"
 #include "state_machine.h"
 
 #if defined(DEBUG) || defined(DEBUGOUT)
@@ -349,8 +350,16 @@ FLASHMEM static bool stream_select (const io_stream_t *stream, bool add)
 
     if(stream == base.stream) {
         base.is_up = add ? (stream->is_connected ? stream->is_connected : stream_connected) : is_not_connected;
-        if(!add && (active_stream == NULL || active_stream == stream))
+        if(!add && (active_stream == NULL || active_stream == stream)) {
             protocol_cancel_jog();
+            if(state_get() & STATE_HOMING)
+                mc_reset();
+            else if(state_get() & STATE_CYCLE)
+                system_set_exec_state_flag(EXEC_FEED_HOLD);
+            spindle_all_off(true);
+            if(hal.coolant.set_state)
+                hal.coolant.set_state((coolant_state_t){0});
+        }
         return true;
     }
 
@@ -381,8 +390,17 @@ FLASHMEM static bool stream_select (const io_stream_t *stream, bool add)
         if(!disconnected)
             return false;
 
-        if(was_active)
+        if(was_active) {
             protocol_cancel_jog();
+            /* Industrial fail-safe: stop unattended motion/spindle/coolant on active host disconnect */
+            if(state_get() & STATE_HOMING)
+                mc_reset();
+            else if(state_get() & STATE_CYCLE)
+                system_set_exec_state_flag(EXEC_FEED_HOLD);
+            spindle_all_off(true);
+            if(hal.coolant.set_state)
+                hal.coolant.set_state((coolant_state_t){0});
+        }
 
     } else if(add_connection(stream) == NULL)
         return false;

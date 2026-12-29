@@ -414,8 +414,28 @@ void protocol_auto_cycle_start (void)
 // NOTE: The sys_rt_exec_state variable flags are set by any process, step or input stream events, pinouts,
 // limit switches, or the main program.
 // Returns false if aborted
+#ifndef CORE_JOG_RX_TIMEOUT_MS
+#define CORE_JOG_RX_TIMEOUT_MS 2000U
+#endif
+static volatile uint32_t jog_last_rx_tick = 0U;
+static volatile bool jog_watchdog_armed = false;
+
 bool protocol_execute_realtime (void)
 {
+    if(state_get() & STATE_JOG) {
+        if(hal.get_elapsed_ticks) {
+            uint32_t now = hal.get_elapsed_ticks();
+            if(!jog_watchdog_armed) {
+                jog_last_rx_tick = now;
+                jog_watchdog_armed = true;
+            } else if((int32_t)(now - jog_last_rx_tick) >= (int32_t)CORE_JOG_RX_TIMEOUT_MS) {
+                jog_watchdog_armed = false;
+                protocol_cancel_jog();
+            }
+        }
+    } else
+        jog_watchdog_armed = false;
+
     if(protocol_exec_rt_system()) {
 
         sys_state_t state = state_get();
@@ -863,6 +883,9 @@ ISR_CODE bool ISR_FUNC(protocol_enqueue_realtime_command)(uint8_t c)
 
     bool drop = false;
     control_signals_t signals = {};
+
+    if(hal.get_elapsed_ticks)
+        jog_last_rx_tick = hal.get_elapsed_ticks();
 
     // 1. Process characters in the ranges 0x - 1x and 8x-Ax
     // Characters with functions assigned are always acted upon even when the input stream

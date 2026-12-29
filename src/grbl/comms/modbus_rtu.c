@@ -71,7 +71,7 @@ PROGMEM static const modbus_silence_timeout_t dflt_timeout =
 
 static modbus_rtu_stream_t stream;
 static int8_t stream_instance = -1;
-static uint32_t rx_timeout = 0, silence_until = 0, silence_timeout;
+static uint32_t rx_timeout = 0, tx_timeout_at = 0, silence_until = 0, silence_timeout;
 static modbus_silence_timeout_t silence;
 static queue_entry_t queue[MODBUS_QUEUE_LENGTH];
 static rtu_settings_t modbus;
@@ -134,6 +134,7 @@ static void tx_message (volatile queue_entry_t *msg)
 
     state = ModBus_TX;
     rx_timeout = modbus.rx_timeout;
+    tx_timeout_at = hal.get_elapsed_ticks() + (modbus.rx_timeout ? modbus.rx_timeout : 250U);
 
     stream.flush_rx_buffer();
     stream.write(((queue_entry_t *)msg)->msg.adu, ((queue_entry_t *)msg)->msg.tx_length);
@@ -163,15 +164,15 @@ static void modbus_poll (void *data)
             break;
 
         case ModBus_TX:
-            if(!stream.get_tx_buffer_count()) {
+            if(!stream.get_tx_buffer_count() || (int32_t)(tx_timeout_at - hal.get_elapsed_ticks()) <= 0) {
 
                 // When an auto-direction sense circuit supports higher baudrates is used at slower rates, it can switch during the off time (TXD is high) of some bit sequences.
                 // In some cases (teensy4.1) this can result in garbage characters in the RX buffer after a message is transmitted.
                 // Flushing the buffer prevents these characters from appearing as an RX message.
                 // Since Modbus is half-duplex, there should never be valid data recived during a message transmit.
                 stream.flush_rx_buffer();
-                
-                state = ModBus_AwaitReply;
+
+                state = stream.get_tx_buffer_count() ? ModBus_TimeoutException : ModBus_AwaitReply;
 
                 if(stream.set_direction)
                     stream.set_direction(false);
@@ -299,12 +300,23 @@ static bool modbus_send_rtu (modbus_message_t *msg, const modbus_callbacks_t *ca
 
         is_blocking = true;
 
-        while(state != ModBus_Idle)
+        while(state != ModBus_Idle && !(sys.rt_exec_state & EXEC_RESET))
             task_execute(false);
+
+        if(sys.rt_exec_state & EXEC_RESET) {
+            is_blocking = false;
+            return false;
+        }
 
         tx_message(add_message(&sync_msg, msg, false, callbacks));
 
         while(is_blocking) {
+
+            if(sys.rt_exec_state & EXEC_RESET) {
+                is_blocking = false;
+                state = ModBus_Idle;
+                return false;
+            }
 
             task_execute(false);
 

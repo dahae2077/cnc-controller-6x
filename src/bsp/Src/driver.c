@@ -2154,31 +2154,31 @@ void on_settings_changed (settings_t *settings, settings_changed_flags_t changed
         __HAL_GPIO_EXTI_CLEAR_IT(irq_mask);
 
         if(irq_mask & (1<<0)) {
-            HAL_NVIC_SetPriority(EXTI0_IRQn, 0, 2);
+            HAL_NVIC_SetPriority(EXTI0_IRQn, 2, 0);
             HAL_NVIC_EnableIRQ(EXTI0_IRQn);
         }
         if(irq_mask & (1<<1)) {
-            HAL_NVIC_SetPriority(EXTI1_IRQn, 0, 2);
+            HAL_NVIC_SetPriority(EXTI1_IRQn, 2, 0);
             HAL_NVIC_EnableIRQ(EXTI1_IRQn);
         }
         if(irq_mask & (1<<2)) {
-            HAL_NVIC_SetPriority(EXTI2_IRQn, 0, 2);
+            HAL_NVIC_SetPriority(EXTI2_IRQn, 2, 0);
             HAL_NVIC_EnableIRQ(EXTI2_IRQn);
         }
         if(irq_mask & (1<<3)) {
-            HAL_NVIC_SetPriority(EXTI3_IRQn, 0, 2);
+            HAL_NVIC_SetPriority(EXTI3_IRQn, 2, 0);
             HAL_NVIC_EnableIRQ(EXTI3_IRQn);
         }
         if(irq_mask & (1<<4)) {
-            HAL_NVIC_SetPriority(EXTI4_IRQn, 0, 2);
+            HAL_NVIC_SetPriority(EXTI4_IRQn, 2, 0);
             HAL_NVIC_EnableIRQ(EXTI4_IRQn);
         }
         if(irq_mask & 0x03E0) {
-            HAL_NVIC_SetPriority(EXTI9_5_IRQn, 0, 2);
+            HAL_NVIC_SetPriority(EXTI9_5_IRQn, 1, 0);
             HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
         }
         if(irq_mask & 0xFC00) {
-            HAL_NVIC_SetPriority(EXTI15_10_IRQn, 0, 2);
+            HAL_NVIC_SetPriority(EXTI15_10_IRQn, 1, 0);
             HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
         }
 
@@ -2423,6 +2423,10 @@ static bool driver_setup (settings_t *settings)
                  outputpin[i].id == Output_SPICS ||
                   outputpin[i].group == PinGroup_StepperEnable)
                 outputpin[i].port->ODR |= outputpin[i].bit;
+            else if(outputpin[i].group == PinGroup_AuxOutput ||
+                     outputpin[i].group == PinGroup_StepperStep ||
+                      outputpin[i].group == PinGroup_StepperDir)
+                outputpin[i].port->BSRR = (uint32_t)outputpin[i].bit << 16;
 
             HAL_GPIO_Init(outputpin[i].port, &GPIO_Init);
         }

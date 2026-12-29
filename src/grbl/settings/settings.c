@@ -2207,6 +2207,8 @@ FLASHMEM static void sanity_check (void)
         uint_fast8_t idx = N_AXIS;
         do {
             idx--;
+            if(!(settings.axis[idx].steps_per_mm > 0.0f && isfinite(settings.axis[idx].steps_per_mm)))
+                settings.axis[idx].steps_per_mm = 1.0f;
 #if N_AXIS > 3
             if(bit_isfalse(settings.steppers.is_rotary.mask, bit(idx)) &&
 #else

@@ -39,10 +39,11 @@ static bool ota_is_machine_idle (void)
 
 static bool ota_is_spindle_off (void)
 {
-    spindle_ptrs_t *sp = spindle_get(-1);
-    if (!sp || !sp->get_state)
-        return true;
-    return !sp->get_state(sp).on;
+    if (spindle_is_on())
+        return false;
+    if (hal.coolant.get_state && hal.coolant.get_state().value)
+        return false;
+    return true;
 }
 
 static void ota_on_report_options (bool newopt)
@@ -61,6 +62,11 @@ static void ota_on_report_options (bool newopt)
 static void ota_execute_reboot (void *data)
 {
     (void)data;
+    spindle_all_off(true);
+    if (hal.coolant.set_state)
+        hal.coolant.set_state((coolant_state_t){0});
+    if (hal.stepper.go_idle)
+        hal.stepper.go_idle(true);
     if (ota_ctx.flash && ota_ctx.flash->reboot)
         ota_ctx.flash->reboot();
     else if (hal.reboot)

@@ -820,8 +820,15 @@ FLASHMEM static bool _spindle_set_state (spindle_ptrs_t *spindle, spindle_state_
                 }
                 float arpm = spindle->param->rpm_overridden;
                 spindle_ramp(spindle, state, arpm, spindle_set_rpm(spindle, rpm, spindle->param->override_pct), on_delay_ms ? on_delay_ms : settings.spindle.on_delay);
-            } else
+            } else {
+                /* Industrial interlock: stop spindle and wait off_delay before direct CW<->CCW reversal in non-laser mode */
+                if(!spindle->cap.laser && spindle->param->state.on && spindle->param->state.ccw != state.ccw) {
+                    spindle->set_state(spindle, (spindle_state_t){0}, (spindle->param->rpm_overridden = 0.0f));
+                    if(settings.spindle.off_delay)
+                        hal.delay_ms(settings.spindle.off_delay, NULL);
+                }
                 spindle->set_state(spindle, state, spindle_set_rpm(spindle, rpm, spindle->param->override_pct));
+            }
         }
 
         spindle->param->rpm = rpm;
