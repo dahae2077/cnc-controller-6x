@@ -11,6 +11,10 @@
 > This project is proudly based on **grblHAL**, created and maintained by **Terje Io**, and inherits the foundational legacy of **Grbl** by **Sungeun K. Jeon** (Gnea Research LLC), **Simen Svale Skogsrud**, and **Jens Geisler**. We deeply respect and appreciate the tremendous engineering effort, dedication, and open-source spirit of the original authors and the grblHAL/Grbl community whose work made this project possible.
 >
 > While this repository operates as an independent fork that intentionally diverges from upstream to implement custom, non-standard features for a dedicated hardware platform, all original copyright notices are preserved and the project remains licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
+>
+> grblHAL을 만든 **Terje Io**와 Grbl 원저작자(**Sungeun K. Jeon**, **Simen Svale Skogsrud**, **Jens Geisler**)분들 덕분에 이 프로젝트를 시작할 수 있었습니다. 고생해서 만든 좋은 오픈소스 잘 쓰고 있습니다. 감사합니다.
+>
+> 전용 하드웨어 때문에 업스트림과는 따로 가고 있지만, 원저작자 표기는 유지하며 **GPL-3.0**으로 공개합니다.
 
 ---
 
