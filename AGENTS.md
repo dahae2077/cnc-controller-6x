@@ -4,6 +4,7 @@
 
 - **프로젝트 성격**: 산업용 6축 CNC 컨트롤러 펌웨어 (독자 개발 포크, public 저장소)
 - **원격 저장소**: `https://github.com/dahae2077/cnc-controller-6x.git` (**public**)
+- **연동 제어 프로그램**: `https://github.com/dahae2077/cnc-control-panel.git` (ioSender 기반)
 
 ## 1. 프로젝트 구조 및 단일 저장소 원칙
 - **저장소 루트(`.`)를 단일 Git 저장소로 관리한다.** (`src/`, `simulator/`, `docs/`, `tools/`, `flash.ps1` 등 모두 루트 `.git` 하나에서 추적한다.)
