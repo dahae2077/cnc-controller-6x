@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$Env = "weact_mini_h743_6axis",
     [switch]$BuildOnly,
     [switch]$FlashOnly,
