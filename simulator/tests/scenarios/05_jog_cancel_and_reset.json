@@ -1,0 +1,14 @@
+{
+  "name": "05_jog_cancel_and_reset",
+  "description": "조그 명령($J=) 실행 중 CMD_JOG_CANCEL(0x85) 및 Soft Reset(0x18) 즉시 정지 검증",
+  "steps": [
+    { "send": "G90 G21", "expect_any": ["ok"] },
+    { "send": "$J=G91 X20 F600", "expect_any": ["ok"] },
+    { "send": "?", "expect_any": ["<Jog", "<Idle"] },
+    { "send": "\\x85", "expect_any": [""], "delay_s": 0.08 },
+    { "send": "?", "expect_any": ["<Idle"] },
+    { "send": "$J=G91 X20 F600", "expect_any": ["ok"] },
+    { "send": "\\x18", "expect_any": ["Grbl", ""], "delay_s": 0.08 },
+    { "send": "?", "expect_any": ["<Idle", "<Alarm"] }
+  ]
+}

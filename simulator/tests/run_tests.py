@@ -44,9 +44,10 @@ def _read_until(sock: socket.socket, timeout: float, stop_tokens: tuple[str, ...
 
 def send_line(sock: socket.socket, cmd: str, timeout: float = 2.0) -> list[str]:
     """G-code 또는 시스템 명령을 전송하고 응답을 수집한다."""
-    if cmd in ("?", "!", "~", "\x18"):
-        sock.sendall(cmd.encode("ascii"))
-        return _read_until(sock, timeout=0.5, stop_tokens=("<", "Grbl"))
+    if cmd in ("?", "!", "~", "\x18", "\x85", "\x84"):
+        sock.sendall(cmd.encode("latin-1"))
+        stop = ("Grbl",) if cmd == "\x18" else ()
+        return _read_until(sock, timeout=0.35, stop_tokens=("<",) + stop)
 
     sock.sendall((cmd + "\n").encode("ascii"))
     return _read_until(sock, timeout=timeout, stop_tokens=("ok", "error:", "ALARM:"))
@@ -89,6 +90,10 @@ def run_scenario(sim_path: Path, scenario_path: Path, env: dict[str, str], port:
             cmd = step["send"]
             if cmd == "\\x18":
                 cmd = "\x18"
+            elif cmd == "\\x85":
+                cmd = "\x85"
+            elif cmd == "\\x84":
+                cmd = "\x84"
             expect_any = step.get("expect_any", ["ok"])
             delay = step.get("delay_s", 0.0)
             if delay > 0:

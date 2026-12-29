@@ -1,0 +1,12 @@
+{
+  "name": "06_comm_packet_edge_cases",
+  "description": "비정상/잘못된 명령, 빈 줄, Soft Reset 이후 통신 및 상태 머신 정상 복구 검증",
+  "steps": [
+    { "send": "", "expect_any": ["ok"] },
+    { "send": "G999 Z10", "expect_any": ["error:"] },
+    { "send": "?", "expect_any": ["<Idle"] },
+    { "send": "\\x18", "expect_any": ["Grbl", ""], "delay_s": 0.05 },
+    { "send": "G90 G21", "expect_any": ["ok"] },
+    { "send": "?", "expect_any": ["<Idle", "<Alarm"] }
+  ]
+}

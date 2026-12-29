@@ -150,6 +150,24 @@ static void test_gcode_utils_scaling(void)
 }
 
 static int g_jog_cancel_count = 0;
+static uint32_t g_mock_tick = 0;
+static int g_mock_coolant_calls = 0;
+static coolant_state_t g_mock_last_coolant = {0};
+
+static uint32_t mock_get_elapsed_ticks(void) { return g_mock_tick; }
+static void mock_coolant_noop(coolant_state_t state)
+{
+    g_mock_coolant_calls++;
+    g_mock_last_coolant = state;
+}
+static int g_emergency_stop_calls = 0;
+
+static void dummy_irq_noop(void) {}
+static void dummy_stepper_go_idle(bool clear_signals) { (void)clear_signals; }
+static void dummy_stepper_enable(axes_signals_t enable, bool hold) { (void)enable; (void)hold; }
+static control_signals_t dummy_control_get_state(void) { return (control_signals_t){0}; }
+static void dummy_emergency_stop(void) { g_emergency_stop_calls++; }
+static uint16_t mock_tx_always_busy(void) { return 4; }
 
 static void dummy_on_jog_cancel(sys_state_t state)
 {
@@ -164,6 +182,8 @@ static bool dummy_write_char(const uint8_t c) { (void)c; return true; }
 static uint16_t dummy_tx_count(void) { return 0; }
 static void dummy_delay_ms(uint32_t ms, void (*callback)(void)) { (void)ms; if(callback) callback(); }
 static void dummy_set_bits_atomic(volatile uint_fast16_t *ptr, uint_fast16_t bits) { *ptr |= bits; }
+static uint_fast16_t dummy_clear_bits_atomic(volatile uint_fast16_t *ptr, uint_fast16_t bits) { uint_fast16_t prev = *ptr; *ptr &= ~bits; return prev; }
+static uint_fast16_t dummy_set_value_atomic(volatile uint_fast16_t *ptr, uint_fast16_t value) { uint_fast16_t prev = *ptr; *ptr = value; return prev; }
 static enqueue_realtime_command_ptr dummy_set_rt(enqueue_realtime_command_ptr h) { return h; }
 static bool dummy_is_connected(void) { return true; }
 
@@ -191,7 +211,11 @@ static void test_stream_disconnect_cancels_jog(void)
     };
 
     hal.delay_ms = dummy_delay_ms;
+    hal.irq_disable = dummy_irq_noop;
+    hal.irq_enable = dummy_irq_noop;
     hal.set_bits_atomic = dummy_set_bits_atomic;
+    hal.clear_bits_atomic = dummy_clear_bits_atomic;
+    hal.set_value_atomic = dummy_set_value_atomic;
     hal.stream = base_stream;
 
     on_jog_cancel_ptr prev_cb = grbl.on_jog_cancel;
@@ -239,8 +263,79 @@ static void test_stream_disconnect_cancels_jog(void)
     ASSERT_TRUE(sys.flags.allow_pending_jog == Off);
     ASSERT_EQ_INT(1, g_jog_cancel_count);
 
+    // 4. 활성 스트림 단절 시 쿨런트 OFF 검증 (STATE_IDLE/JOG)
+    hal.coolant.set_state = mock_coolant_noop;
+    hal.stepper.go_idle = dummy_stepper_go_idle;
+    hal.stepper.enable = dummy_stepper_enable;
+    hal.control.get_state = dummy_control_get_state;
+    hal.emergency_stop = dummy_emergency_stop;
+    ASSERT_TRUE(stream_connect(&base_stream));
+    ASSERT_TRUE(stream_connect(&telnet_stream));
+
+    state_set(STATE_JOG);
+    sys.rt_exec_state = 0;
+    sys.flags.allow_pending_jog = On;
+    g_mock_coolant_calls = 0;
+    g_mock_last_coolant.flood = On;
+    g_mock_last_coolant.mist = On;
+
+    stream_disconnect(&telnet_stream);
+
+    ASSERT_TRUE((sys.rt_exec_state & EXEC_MOTION_CANCEL) != 0);
+    ASSERT_TRUE(sys.flags.allow_pending_jog == Off);
+    ASSERT_TRUE(g_mock_coolant_calls >= 1);
+    ASSERT_EQ_INT(0, g_mock_last_coolant.value);
+
+    // 5. 활성 스트림 단절 시 STATE_HOMING -> EXEC_RESET, emergency_stop, 쿨런트 OFF
+    ASSERT_TRUE(stream_connect(&telnet_stream));
+    state_set(STATE_HOMING);
+    sys.rt_exec_state = 0;
+    sys.rt_exec_alarm = 0;
+    sys.reset_pending = false;
+    sys.blocking_event = false;
+    g_emergency_stop_calls = 0;
+    g_mock_coolant_calls = 0;
+    g_mock_last_coolant.flood = On;
+
+    stream_disconnect(&telnet_stream);
+
+    ASSERT_TRUE((sys.rt_exec_state & EXEC_RESET) != 0);
+    ASSERT_EQ_INT(1, g_emergency_stop_calls);
+    ASSERT_TRUE(g_mock_coolant_calls >= 1);
+    ASSERT_EQ_INT(0, g_mock_last_coolant.value);
+
     grbl.on_jog_cancel = prev_cb;
+    hal.coolant.set_state = NULL;
+    hal.emergency_stop = NULL;
+    hal.control.get_state = NULL;
     state_set(STATE_IDLE);
+    sys.rt_exec_state = 0;
+    sys.rt_exec_alarm = 0;
+}
+
+static void test_comm_failsafe_stream_and_wraparound(void)
+{
+    // 1. COM-TCP-08: 32비트 틱 랩어라운드 (49.7일 연속 가동)
+    uint32_t start = 0xFFFFF800U;
+    uint32_t before = start + 1499U; // 0xFFFFFDDB
+    uint32_t after  = start + 1500U; // 0xFFFFFDDC
+    uint32_t wrapped_before = start + 1999U; // 0xFFFFFFCF
+    uint32_t wrapped_after  = start + 2500U; // 0x000001C4 (wrap!)
+
+    ASSERT_TRUE((uint32_t)(before - start) < 1500U);
+    ASSERT_TRUE((uint32_t)(after - start) >= 1500U);
+    ASSERT_TRUE((int32_t)(wrapped_before - start) < 2000);
+    ASSERT_TRUE((int32_t)(wrapped_after - start) >= 2000);
+
+    // 2. stream_await_tx_clear() 타임아웃 및 EXEC_RESET 탈출 (랩어라운드 포함)
+    io_stream_t busy_stream = {
+        .type = StreamType_Telnet,
+        .get_tx_buffer_count = mock_tx_always_busy,
+    };
+    hal.get_elapsed_ticks = mock_get_elapsed_ticks;
+    g_mock_tick = 0xFFFFFF00U;
+    sys.rt_exec_state = EXEC_RESET;
+    ASSERT_TRUE(!stream_await_tx_clear(&busy_stream));
     sys.rt_exec_state = 0;
 }
 
@@ -256,9 +351,10 @@ int main(void)
     test_settings_override_backup();
     test_gcode_utils_scaling();
     test_stream_disconnect_cancels_jog();
+    test_comm_failsafe_stream_and_wraparound();
 
     if (g_failures == 0) {
-        printf("PASS: unit_tests (10 suites)\n");
+        printf("PASS: unit_tests (11 suites)\n");
         return 0;
     }
     fprintf(stderr, "FAIL: %d assertion(s) failed\n", g_failures);
