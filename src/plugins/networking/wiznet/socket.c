@@ -398,7 +398,8 @@ int8_t close(uint8_t sn) {
 #endif
     setSn_CR(sn, Sn_CR_CLOSE);
     /* wait to process the command... */
-    while (getSn_CR(sn));
+    uint32_t timeout = 10000;
+    while (getSn_CR(sn) && --timeout);
     /* clear all interrupt of SOCKETn. */
     setSn_IR(sn, 0xFF);
     //A20150401 : Release the sock_io_mode of socket n.
@@ -407,7 +408,8 @@ int8_t close(uint8_t sn) {
     sock_is_sending &= ~(1 << sn);
     sock_remained_size[sn] = 0;
     sock_pack_info[sn] = PACK_NONE;
-    while (getSn_SR(sn) != SOCK_CLOSED);
+    timeout = 10000;
+    while (getSn_SR(sn) != SOCK_CLOSED && --timeout);
     return SOCK_OK;
 }
 

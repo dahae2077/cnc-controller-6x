@@ -127,7 +127,16 @@ int32_t recv_lwip(uint8_t sn, uint8_t *buf, uint16_t len)
     // byte size of data packet (2-byte length header included)
     pack_len = ((uint16_t)head[0] << 8) | head[1];
     if (pack_len < 2)
+    {
+        rsr = getSn_RX_RSR(sn);
+        if (rsr > 0)
+        {
+            wiz_recv_ignore(sn, rsr);
+            setSn_CR(sn, Sn_CR_RECV);
+            wait_sn_cr_clear(sn);
+        }
         return -1;
+    }
 
     pack_len -= 2;
     if (pack_len == 0)

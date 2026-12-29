@@ -324,7 +324,15 @@ static void link_check (void *data)
 {
     int8_t link_ok = false;
 
+    if(irq_lock) {
+        task_add_delayed(link_check, NULL, LINK_CHECK_INTERVAL);
+        return;
+    }
+
+    irq_lock = true;
+
     if(ctlwizchip(CW_GET_PHYLINK, &link_ok) != 0) {
+        irq_lock = false;
         task_add_delayed(link_check, NULL, LINK_CHECK_INTERVAL);
         return;
     }
@@ -332,6 +340,8 @@ static void link_check (void *data)
     wiz_PhyConf cf;
 
     ctlwizchip(CW_GET_PHYCONF, &cf);
+
+    irq_lock = false;
 
     if(link_ok) {
         if(!netif_is_link_up(netif_default)) {

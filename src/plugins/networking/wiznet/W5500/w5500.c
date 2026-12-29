@@ -171,33 +171,45 @@ void     WIZCHIP_WRITE_BUF(uint32_t AddrSel, uint8_t* pBuf, uint16_t len) {
 }
 
 
+#define W5500_RSR_FSR_MAX_RETRIES   32
+
 uint16_t getSn_TX_FSR(uint8_t sn) {
     uint16_t val = 0, val1 = 0;
+    uint32_t retries = W5500_RSR_FSR_MAX_RETRIES;
 
     do {
         val1 = WIZCHIP_READ(Sn_TX_FSR(sn));
         val1 = (val1 << 8) + WIZCHIP_READ(WIZCHIP_OFFSET_INC(Sn_TX_FSR(sn), 1));
-        if (val1 != 0) {
-            val = WIZCHIP_READ(Sn_TX_FSR(sn));
-            val = (val << 8) + WIZCHIP_READ(WIZCHIP_OFFSET_INC(Sn_TX_FSR(sn), 1));
+        if (val1 == 0) {
+            return 0;
         }
-    } while (val != val1);
-    return val;
+        val = WIZCHIP_READ(Sn_TX_FSR(sn));
+        val = (val << 8) + WIZCHIP_READ(WIZCHIP_OFFSET_INC(Sn_TX_FSR(sn), 1));
+        if (val == val1) {
+            return val;
+        }
+    } while (--retries);
+    return 0;
 }
 
 
 uint16_t getSn_RX_RSR(uint8_t sn) {
     uint16_t val = 0, val1 = 0;
+    uint32_t retries = W5500_RSR_FSR_MAX_RETRIES;
 
     do {
         val1 = WIZCHIP_READ(Sn_RX_RSR(sn));
         val1 = (val1 << 8) + WIZCHIP_READ(WIZCHIP_OFFSET_INC(Sn_RX_RSR(sn), 1));
-        if (val1 != 0) {
-            val = WIZCHIP_READ(Sn_RX_RSR(sn));
-            val = (val << 8) + WIZCHIP_READ(WIZCHIP_OFFSET_INC(Sn_RX_RSR(sn), 1));
+        if (val1 == 0) {
+            return 0;
         }
-    } while (val != val1);
-    return val;
+        val = WIZCHIP_READ(Sn_RX_RSR(sn));
+        val = (val << 8) + WIZCHIP_READ(WIZCHIP_OFFSET_INC(Sn_RX_RSR(sn), 1));
+        if (val == val1) {
+            return val;
+        }
+    } while (--retries);
+    return 0;
 }
 
 void wiz_send_data(uint8_t sn, uint8_t *wizdata, uint16_t len) {
