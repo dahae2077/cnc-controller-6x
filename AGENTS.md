@@ -15,7 +15,7 @@
   - `src/plugins/`: 확장 플러그인 구현체 (`src/grbl/plugins/`는 코어 측 인터페이스·초기화·템플릿)
 - **`simulator/`** (PC 검증 환경): 펌웨어 빌드(`src/`)와 분리 유지하며, `simulator/CMakeLists.txt`에서 `../src/grbl`을 직접 참조한다.
 - **`tools/`**: 보드 탐색 및 보조 스크립트 (예: `tools/scan_grblhal.py`).
-- **문서/라이선스 통합**: `src/COPYING`과 `src/README.md`를 단일 기준으로 관리하며, 하위 폴더에 중복 `COPYING`이나 장황한 `README.md`를 두지 않는다.
+- **문서/라이선스 통합**: 루트 `README.md`, 루트 `LICENSE`, `src/COPYING`(원저작자 및 서드파티 저작권 고지)를 단일 기준으로 관리하며, 하위 폴더에 중복 `COPYING`이나 장황한 `README.md`를 두지 않는다.
 
 ## 2. GrblHAL 아키텍처 규칙
 - 코어(`src/grbl/`)는 `hal` 구조체를 통해 하드웨어와 분리되어 있다. 보드/핀 종속 코드는 `src/bsp/`에, 확장 기능은 `src/plugins/`에 작성한다.

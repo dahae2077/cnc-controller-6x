@@ -1,5 +1,11 @@
 # cnc-controller-6x
 
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![MCU](https://img.shields.io/badge/MCU-STM32H743VI-03234B.svg)](https://www.st.com/en/microcontrollers-microprocessors/stm32h743vi.html)
+[![Axes](https://img.shields.io/badge/Axes-6--Axis-orange.svg)](#하드웨어-사양-요약)
+[![Based on grblHAL](https://img.shields.io/badge/Based%20on-grblHAL-2ea44f.svg)](https://github.com/grblHAL/core)
+[![Control Panel](https://img.shields.io/badge/Control%20Panel-cnc--control--panel-555555.svg)](https://github.com/dahae2077/cnc-control-panel)
+
 > **Built on [grblHAL](https://github.com/grblHAL/core)**
 >
 > This project is proudly based on **grblHAL**, created and maintained by **Terje Io**, and inherits the foundational legacy of **Grbl** by **Sungeun K. Jeon** (Gnea Research LLC), **Simen Svale Skogsrud**, and **Jens Geisler**. We deeply respect and appreciate the tremendous engineering effort, dedication, and open-source spirit of the original authors and the grblHAL/Grbl community whose work made this project possible.
@@ -23,6 +29,33 @@ grblHAL을 기반으로 출발했지만 업스트림과의 호환성 유지보�
 - **통신**: 이더넷(Telnet) 기본 통신 및 UDP 보드 탐색 (`tools/scan_grblhal.py`)
 - **OTA 업데이트**: Dual-bank Fail-safe OTA 및 부트로더 지원
 - **PC 검증 환경**: 펌웨어와 분리된 시뮬레이터, 단위 테스트 및 시나리오 테스트 (`simulator/`)
+
+## 하드웨어 사양 요약
+
+단일 확정 핀맵(`총 88핀`: 확정 기능 `42핀`, 공백/예비 `12핀`, 온보드 점유/예약 `22핀`, 전원/리셋 `12핀`) 기준 사양입니다. 상세 배치는 [전면 핀맵 문서](docs/hardware/grblhal_pinmap_6axis_front_ko.md)를 참고하세요.
+
+| 항목 | 사양 |
+| :--- | :--- |
+| **코어보드 / MCU** | WeAct Studio MiniSTM32H7xx V1.0 (`STM32H743VIT6`, LQFP100, 2MB Flash, 1MB RAM, 25MHz HSE) |
+| **축 구성** | 6축 (`X`, `Y`, `Z`, `A`, `B`, `C`) `STEP/DIR` 출력 (`12핀`, 차동 라인드라이버 연동 기준) |
+| **서보 엔코더 Z상** | 6채널 (`A0`~`A3`, `A6`~`A7`, `FT` 5V 내성, 전용 `EXTI` + `TIM2/13/14` 입력 캡처 겸용) |
+| **절연 입력** | `8핀` (PC817 포토커플러, Active-LOW): 리미트 `6` + 비상정지/리셋 `1` + 프로브 `1` |
+| **릴레이 출력** | `4채널`: 스핀들 ON/OFF, 스핀들 정/역, 쿨런트(Flood+Mist 통합), 보조 릴레이 |
+| **이더넷** | `W5500` (`SPI4` + 전용 `EXTI10`, 총 `6핀`) — Telnet 기본 통신 및 UDP 탐색 |
+| **RS-485** | `2채널`: 스핀들 VFD Modbus RTU (`USART1`) / 분리형 MPG (`UART7` 하드웨어 자동 `DE` 제어) |
+| **전원 설계** | 캐리어 `5V` → 쇼트키 다이오드 경유 → 코어보드 `5V` 입력 (`3V3` 역공급 금지, USB-C 동시 연결 가능) |
+| **온보드/예비** | USB-C CDC, SWD `4핀`, MicroSD (`SDMMC1`), 8MB QSPI Flash (`W25Q64`) |
+
+## 비표준 기능 및 로드맵
+
+- [x] **Dual-bank Fail-safe OTA 및 부트로더**: 이더넷 기반 안전한 펌웨어 업데이트 및 자동 롤백 구조
+- [x] **UDP 자동 보드 탐색**: 제어 프로그램(`cnc-control-panel`) 연동용 네트워크 탐색 프로토콜
+- [ ] **6축 서보 Z상 고정밀 원점 복귀**: 타이머 입력 캡처(`TIM2/13/14`) 및 전용 인터럽트 기반 래치
+- [ ] **분리형 MPG RS-485 제어**: `UART7` 하드웨어 자동 방향 전환 기반 전용 프로토콜
+- [ ] **스핀들 VFD Modbus RTU 통합**: 단일 사양 기준 VFD 파라미터/상태 제어
+- [ ] **제어 프로그램 전용 확장 명령**: `cnc-control-panel` 맞춤형 상태 리포트 및 제어 기능
+
+> 컨트롤러 완성품 사진은 하드웨어 조립 완료 후 추가 예정입니다.
 
 ## 저장소 구조
 
