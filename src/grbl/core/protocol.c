@@ -936,10 +936,8 @@ ISR_CODE bool ISR_FUNC(protocol_enqueue_realtime_command)(uint8_t c)
             sys.flags.allow_pending_jog = Off;
             clear_line(&line);
             hal.stream.cancel_read_buffer();
-#ifdef KINEMATICS_API // needed when kinematics algorithm segments long jog distances (as it blocks reading from input stream)
             if(state_get() & STATE_JOG) // Block all other states from invoking motion cancel.
                 system_set_exec_state_flag(EXEC_MOTION_CANCEL);
-#endif
             if(grbl.on_jog_cancel)
                 grbl.on_jog_cancel(state_get());
             break;

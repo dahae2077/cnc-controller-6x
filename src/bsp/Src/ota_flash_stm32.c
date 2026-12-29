@@ -138,8 +138,8 @@ static void stm32_enable_iwdg (uint32_t timeout_sec)
 static void stm32_feed_iwdg (void)
 {
 #ifdef HAL_IWDG_MODULE_ENABLED
-    if (iwdg_started)
-        HAL_IWDG_Refresh(&hiwdg_ota);
+    /* Refresh IWDG1 directly so feeds work even when started by the bootloader */
+    IWDG1->KR = 0xAAAAU;
 #endif
 }
 
@@ -151,10 +151,10 @@ static bool stm32_validate_app_vector (uint32_t app_addr)
     /* Stack pointer must point into STM32H743 DTCM (0x20000000-0x20020000) or D1 AXI SRAM (0x24000000-0x24080000) */
     bool sp_valid = ((sp >= 0x20000000UL) && (sp <= 0x20020000UL)) ||
                     ((sp >= 0x24000000UL) && (sp <= 0x24080000UL));
-    /* Reset_Handler must be Thumb (LSB=1) and inside Active/Staging slot window */
+    /* Reset_Handler is always linked for OTA_ACTIVE_ADDR even when reading from OTA_STAGING_ADDR */
     bool pc_valid = ((reset_handler & 1UL) == 1UL) &&
-                    (reset_handler >= app_addr) &&
-                    (reset_handler < (app_addr + OTA_SLOT_SIZE));
+                    (reset_handler >= OTA_ACTIVE_ADDR) &&
+                    (reset_handler < (OTA_ACTIVE_ADDR + OTA_SLOT_SIZE));
     return sp_valid && pc_valid;
 }
 

@@ -1183,6 +1183,9 @@ ISR_CODE void ISR_FUNC(mc_reset)(void)
             st_go_idle(); // Force kill steppers. Position has likely been lost.
         }
 
+        if(hal.emergency_stop)
+            hal.emergency_stop();
+
         control_signals_t signals = hal.control.get_state();
 
         if(signals.e_stop || sys.flags.soft_estop)

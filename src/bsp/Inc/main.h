@@ -53,6 +53,10 @@ extern "C" {
 
 /* Exported functions prototypes ---------------------------------------------*/
 void Error_Handler(void);
+void bsp_iwdg_init(uint32_t timeout_ms);
+void bsp_iwdg_feed(void);
+void bsp_kill_outputs_isr(void);
+void bsp_force_safe_outputs(void);
 
 /* USER CODE BEGIN EFP */
 

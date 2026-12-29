@@ -60,11 +60,7 @@
 #define HAL_OSPI_MODULE_ENABLED
 /* #define HAL_I2S_MODULE_ENABLED   */
 /* #define HAL_SMBUS_MODULE_ENABLED   */
-#if defined(OTA_ENABLE) || defined(OTA_BOOTLOADER)
 #define HAL_IWDG_MODULE_ENABLED
-#else
-/* #define HAL_IWDG_MODULE_ENABLED   */
-#endif
 /* #define HAL_LPTIM_MODULE_ENABLED   */
 /* #define HAL_LTDC_MODULE_ENABLED   */
 #define HAL_QSPI_MODULE_ENABLED

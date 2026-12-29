@@ -37,7 +37,8 @@ static spi_slave_t dev = {
 };
 
 static void (*irq_callback)(void);
-static volatile bool spin_lock = false;
+static uint32_t wizchip_primask = 0;
+static uint32_t wizchip_lock_depth = 0;
 
 inline static void delay (uint32_t delay)
 {
@@ -61,14 +62,16 @@ static void wizchip_deselect (void)
 
 static void wizchip_critical_section_lock(void)
 {
-    while(spin_lock);
-
-    spin_lock = true;
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    if(wizchip_lock_depth++ == 0U)
+        wizchip_primask = primask;
 }
 
 static void wizchip_critical_section_unlock(void)
 {
-    spin_lock = false;
+    if(wizchip_lock_depth > 0U && --wizchip_lock_depth == 0U)
+        __set_PRIMASK(wizchip_primask);
 }
 
 static bool wizchip_gpio_interrupt_callback (uint_fast8_t id, bool level)

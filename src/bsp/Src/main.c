@@ -62,6 +62,10 @@ int main(void)
     HAL_Init();
     SystemClock_Config();
 
+#ifndef OTA_BOOTLOADER
+    bsp_iwdg_init(4000U);
+#endif
+
     if(!(CoreDebug->DEMCR & CoreDebug_DEMCR_TRCENA_Msk)) {
         CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
         DWT->LAR = 0xC5ACCE55;
@@ -323,15 +327,63 @@ void SystemClock_Config(void)
     }
 }
 
+void bsp_iwdg_init(uint32_t timeout_ms)
+{
+#ifdef HAL_IWDG_MODULE_ENABLED
+    /* LSI is ~32 kHz on STM32H743; prescaler /256 -> 125 Hz tick */
+    uint32_t reload = (timeout_ms * 125U) / 1000U;
+    if (reload == 0U)
+        reload = 125U;
+    if (reload > 0x0FFFU)
+        reload = 0x0FFFU;
+
+    IWDG1->KR = 0x5555U;
+    IWDG1->PR = IWDG_PRESCALER_256;
+    IWDG1->RLR = reload;
+    IWDG1->WINR = 0x0FFFU;
+    /* Bounded wait for register update (PVU/RVU/WVU) */
+    uint32_t guard = 200000U;
+    while ((IWDG1->SR & (IWDG_SR_PVU | IWDG_SR_RVU | IWDG_SR_WVU)) && --guard) {}
+    IWDG1->KR = 0xAAAAU;
+    IWDG1->KR = 0xCCCCU;
+#else
+    (void)timeout_ms;
+#endif
+}
+
+void bsp_iwdg_feed(void)
+{
+#ifdef HAL_IWDG_MODULE_ENABLED
+    IWDG1->KR = 0xAAAAU;
+#endif
+}
+
+__attribute__((weak)) void bsp_kill_outputs_isr(void)
+{
+    /* Stop stepper/PWM timers directly even before driver_init() completes */
+    TIM5->DIER = 0U;
+    TIM5->CR1 &= ~TIM_CR1_CEN;
+    TIM3->CCER = 0U;
+    TIM3->CCR4 = 0U;
+    TIM3->CR1 &= ~TIM_CR1_CEN;
+}
+
+void bsp_force_safe_outputs(void)
+{
+    __disable_irq();
+    bsp_kill_outputs_isr();
+    __DSB();
+    NVIC_SystemReset();
+    while (1) {}
+}
+
 /**
   * @brief  This function is executed in case of error occurrence.
   * @retval None
   */
 void Error_Handler(void)
 {
-  /* User can add his own implementation to report the HAL error return state */
-  __disable_irq();
-  while (1);
+    bsp_force_safe_outputs();
 }
 
 #ifdef USE_FULL_ASSERT

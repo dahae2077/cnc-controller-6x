@@ -1042,12 +1042,57 @@ inline static __attribute__((always_inline)) void stepper_dir_out (axes_signals_
 // Disables stepper driver interrupts
 static void stepperGoIdle (bool clear_signals)
 {
-    STEPPER_TIMER->DIER &= ~TIM_DIER_UIE;
+    STEPPER_TIMER->DIER &= ~(TIM_DIER_UIE | TIM_DIER_CC1IE | TIM_DIER_CC2IE);
+    STEPPER_TIMER->CR1 &= ~TIM_CR1_CEN;
+    STEPPER_TIMER->SR = 0;
+    NVIC_ClearPendingIRQ(STEPPER_TIMER_IRQn);
 
     if(clear_signals) {
         stepper_dir_out((axes_signals_t){0});
         stepper_step_out((axes_signals_t){0});
     }
+}
+
+/* ISR-safe immediate shutdown of stepper timer, PWM, spindle, coolant and aux outputs */
+ISR_CODE void bsp_kill_outputs_isr (void)
+{
+    STEPPER_TIMER->DIER &= ~(TIM_DIER_UIE | TIM_DIER_CC1IE | TIM_DIER_CC2IE);
+    STEPPER_TIMER->CR1 &= ~TIM_CR1_CEN;
+    STEPPER_TIMER->SR = 0;
+    NVIC_ClearPendingIRQ(STEPPER_TIMER_IRQn);
+
+    stepper_step_out((axes_signals_t){0});
+
+#ifdef TIM3
+    TIM3->CCER = 0U;
+    TIM3->CCR4 = 0U;
+    TIM3->CR1 &= ~TIM_CR1_CEN;
+#endif
+
+#if defined(SPINDLE_ENABLE_PORT) && defined(SPINDLE_ENABLE_BIT)
+    DIGITAL_OUT(SPINDLE_ENABLE_PORT, SPINDLE_ENABLE_BIT, settings.pwm_spindle.invert.on);
+#endif
+#if defined(SPINDLE_DIRECTION_PORT) && defined(SPINDLE_DIRECTION_BIT)
+    DIGITAL_OUT(SPINDLE_DIRECTION_PORT, SPINDLE_DIRECTION_BIT, settings.pwm_spindle.invert.ccw);
+#endif
+#if defined(COOLANT_FLOOD_PORT) && defined(COOLANT_FLOOD_BIT)
+    DIGITAL_OUT(COOLANT_FLOOD_PORT, COOLANT_FLOOD_BIT, settings.coolant.invert.flood);
+#endif
+#if defined(COOLANT_MIST_PORT) && defined(COOLANT_MIST_BIT)
+    DIGITAL_OUT(COOLANT_MIST_PORT, COOLANT_MIST_BIT, settings.coolant.invert.mist);
+#endif
+#if defined(AUXOUTPUT3_PORT) && defined(AUXOUTPUT3_PIN)
+    DIGITAL_OUT(AUXOUTPUT3_PORT, (1U << AUXOUTPUT3_PIN), 0);
+#endif
+}
+
+static on_execute_realtime_ptr driver_on_execute_realtime_next = NULL;
+
+static void driver_on_execute_realtime (sys_state_t state)
+{
+    bsp_iwdg_feed();
+    if(driver_on_execute_realtime_next)
+        driver_on_execute_realtime_next(state);
 }
 
 static inline __attribute__((always_inline)) void _stepper_step_out (axes_signals_t step_out)
@@ -2424,6 +2469,11 @@ static bool driver_setup (settings_t *settings)
 
     grbl.on_settings_changed(settings, (settings_changed_flags_t){0});
 
+    if(grbl.on_execute_realtime != driver_on_execute_realtime) {
+        driver_on_execute_realtime_next = grbl.on_execute_realtime;
+        grbl.on_execute_realtime = driver_on_execute_realtime;
+    }
+
 #if ETHERNET_ENABLE
     enet_start();
 #endif
@@ -2607,6 +2657,7 @@ bool driver_init (void)
 
     hal.stepper.wake_up = stepperWakeUp;
     hal.stepper.go_idle = stepperGoIdle;
+    hal.emergency_stop = bsp_kill_outputs_isr;
     hal.stepper.enable = stepperEnable;
     hal.stepper.cycles_per_tick = stepperCyclesPerTick;
     hal.stepper.pulse_start = stepperPulseStart;

@@ -683,6 +683,7 @@ typedef struct {
     rgb_ptr_t rgb1;                         //!< Optional handler for RGB output to LEDs (neopixels) or lamps.
     periph_port_t periph_port;              //!< Optional handlers for peripheral pin registration.
     driver_reset_ptr driver_reset;          //!< Optional handler, called on soft resets. Set to a dummy handler by the core at startup.
+    void (*emergency_stop)(void);           //!< Optional ISR-safe handler to immediately cut hazardous outputs (spindle/PWM/coolant/aux) on mc_reset().
     nvs_io_t nvs;                           //!< Optional handlers for storing/retrieving settings and data to/from non-volatile storage (NVS).
     enumerate_pins_ptr enumerate_pins;      //!< Optional handler for enumerating pins used by the driver.
     bool (*driver_release)(void);           //!< Optional handler for releasing hardware resources before exiting.

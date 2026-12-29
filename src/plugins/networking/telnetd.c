@@ -337,7 +337,10 @@ FLASHMEM static err_t telnet_recv (void *arg, struct tcp_pcb *pcb, struct pbuf *
             pbuf_free(p);
         }
 
-        telnet_close_conn(session, pcb);
+        if(session)
+            telnet_close_conn(session, pcb);
+        else
+            tcp_abort(pcb);
 
     } else if(session->packet.p == NULL) {
 
@@ -375,6 +378,22 @@ FLASHMEM static err_t telnet_recv (void *arg, struct tcp_pcb *pcb, struct pbuf *
             session->packet.len = q->len - (payload - (uint8_t *)q->payload);
             session->packet.payload = payload;
         }
+    } else {
+        /*
+         * Backpressure path: do not drop incoming pbuf silently (prevents PBUF_POOL exhaustion)
+         * and immediately extract safety real-time commands before asking lwIP to retry.
+         */
+        struct pbuf *q = p;
+        while(q) {
+            uint8_t *payload = q->payload;
+            for(uint_fast16_t i = 0; i < q->len; i++) {
+                uint8_t c = payload[i];
+                if(c == CMD_RESET || c == CMD_FEED_HOLD || c == CMD_JOG_CANCEL || c == CMD_SAFETY_DOOR || c == CMD_STOP || c == CMD_SOFT_ESTOP)
+                    enqueue_realtime_command((char)c);
+            }
+            q = q->next;
+        }
+        return ERR_MEM;
     }
 
     return ERR_OK;
@@ -421,7 +440,8 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
     if(telnet_server.link_lost) {
         // Link was previously lost, abort current connection
 
-        tcp_abort(session->pcb);
+        if(session->pcb)
+            tcp_abort(session->pcb);
 
         telnet_state_free(session);
 
