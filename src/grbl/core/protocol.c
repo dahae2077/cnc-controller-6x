@@ -845,6 +845,18 @@ FLASHMEM static void protocol_exec_rt_suspend (sys_state_t state)
 // These characters are not passed into the main buffer,
 // but rather sets system state flag bits for later execution by protocol_exec_rt_system().
 // Called from input stream interrupt handler.
+void protocol_cancel_jog (void)
+{
+    sys.flags.allow_pending_jog = Off;
+    clear_line(&line);
+
+    if(state_get() & STATE_JOG)
+        system_set_exec_state_flag(EXEC_MOTION_CANCEL);
+
+    if(grbl.on_jog_cancel)
+        grbl.on_jog_cancel(state_get());
+}
+
 ISR_CODE bool ISR_FUNC(protocol_enqueue_realtime_command)(uint8_t c)
 {
     static bool esc = false;

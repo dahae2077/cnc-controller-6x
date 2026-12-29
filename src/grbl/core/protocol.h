@@ -60,6 +60,7 @@ void protocol_auto_cycle_start (void);
 bool protocol_buffer_synchronize (void);
 
 bool protocol_enqueue_realtime_command (uint8_t c);
+void protocol_cancel_jog (void);
 bool protocol_enqueue_gcode (char *data);
 void protocol_message (char *message);
 

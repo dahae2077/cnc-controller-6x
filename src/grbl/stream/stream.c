@@ -349,6 +349,8 @@ FLASHMEM static bool stream_select (const io_stream_t *stream, bool add)
 
     if(stream == base.stream) {
         base.is_up = add ? (stream->is_connected ? stream->is_connected : stream_connected) : is_not_connected;
+        if(!add && (active_stream == NULL || active_stream == stream))
+            protocol_cancel_jog();
         return true;
     }
 
@@ -357,7 +359,7 @@ FLASHMEM static bool stream_select (const io_stream_t *stream, bool add)
         if(stream == base.stream || stream == &mpg.stream)
             return false;
 
-        bool disconnected = false;
+        bool disconnected = false, was_active = (stream == active_stream);
         stream_connection_t *connection = connections->next;
 
         while(connection) {
@@ -378,6 +380,9 @@ FLASHMEM static bool stream_select (const io_stream_t *stream, bool add)
 
         if(!disconnected)
             return false;
+
+        if(was_active)
+            protocol_cancel_jog();
 
     } else if(add_connection(stream) == NULL)
         return false;

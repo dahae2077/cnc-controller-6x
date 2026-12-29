@@ -14,6 +14,9 @@
 #include "grbl/hal.h"
 #include "grbl/ioports.h"
 #include "grbl/report.h"
+#include "grbl/protocol.h"
+#include "grbl/stream.h"
+#include "grbl/system.h"
 
 static int g_failures = 0;
 
@@ -146,6 +149,101 @@ static void test_gcode_utils_scaling(void)
     ASSERT_TRUE(gc_get_g51_state().x);
 }
 
+static int g_jog_cancel_count = 0;
+
+static void dummy_on_jog_cancel(sys_state_t state)
+{
+    (void)state;
+    g_jog_cancel_count++;
+}
+
+static int32_t dummy_read(void) { return SERIAL_NO_DATA; }
+static void dummy_write(const char *s) { (void)s; }
+static void dummy_write_n(const uint8_t *s, uint16_t n) { (void)s; (void)n; }
+static bool dummy_write_char(const uint8_t c) { (void)c; return true; }
+static uint16_t dummy_tx_count(void) { return 0; }
+static void dummy_delay_ms(uint32_t ms, void (*callback)(void)) { (void)ms; if(callback) callback(); }
+static void dummy_set_bits_atomic(volatile uint_fast16_t *ptr, uint_fast16_t bits) { *ptr |= bits; }
+static enqueue_realtime_command_ptr dummy_set_rt(enqueue_realtime_command_ptr h) { return h; }
+static bool dummy_is_connected(void) { return true; }
+
+static void test_stream_disconnect_cancels_jog(void)
+{
+    io_stream_t base_stream = {
+        .type = StreamType_Serial,
+        .is_connected = dummy_is_connected,
+        .read = dummy_read,
+        .write = dummy_write,
+        .write_n = dummy_write_n,
+        .write_char = dummy_write_char,
+        .get_tx_buffer_count = dummy_tx_count,
+        .set_enqueue_rt_handler = dummy_set_rt,
+    };
+    io_stream_t telnet_stream = {
+        .type = StreamType_Telnet,
+        .is_connected = dummy_is_connected,
+        .read = dummy_read,
+        .write = dummy_write,
+        .write_n = dummy_write_n,
+        .write_char = dummy_write_char,
+        .get_tx_buffer_count = dummy_tx_count,
+        .set_enqueue_rt_handler = dummy_set_rt,
+    };
+
+    hal.delay_ms = dummy_delay_ms;
+    hal.set_bits_atomic = dummy_set_bits_atomic;
+    hal.stream = base_stream;
+
+    on_jog_cancel_ptr prev_cb = grbl.on_jog_cancel;
+    grbl.on_jog_cancel = dummy_on_jog_cancel;
+
+    // 1. base 스트림 연결 후 telnet 스트림 연결, telnet 끊김 시 조그 취소
+    ASSERT_TRUE(stream_connect(&base_stream));
+    ASSERT_TRUE(stream_connect(&telnet_stream));
+
+    state_set(STATE_JOG);
+    sys.rt_exec_state = 0;
+    sys.flags.allow_pending_jog = On;
+    g_jog_cancel_count = 0;
+
+    stream_disconnect(&telnet_stream);
+
+    ASSERT_TRUE((sys.rt_exec_state & EXEC_MOTION_CANCEL) != 0);
+    ASSERT_TRUE(sys.flags.allow_pending_jog == Off);
+    ASSERT_EQ_INT(1, g_jog_cancel_count);
+
+    // 2. telnet이 활성 상태일 때 base가 끊겨도 조그 취소하지 않음
+    ASSERT_TRUE(stream_connect(&telnet_stream));
+    state_set(STATE_JOG);
+    sys.rt_exec_state = 0;
+    sys.flags.allow_pending_jog = On;
+    g_jog_cancel_count = 0;
+
+    stream_disconnect(&base_stream);
+
+    ASSERT_EQ_INT(0, sys.rt_exec_state & EXEC_MOTION_CANCEL);
+    ASSERT_TRUE(sys.flags.allow_pending_jog == On);
+    ASSERT_EQ_INT(0, g_jog_cancel_count);
+
+    // 3. 활성 스트림이 base로 복귀된 뒤 base가 끊기면 조그 취소
+    stream_disconnect(&telnet_stream);
+    ASSERT_TRUE(stream_connect(&base_stream));
+    state_set(STATE_JOG);
+    sys.rt_exec_state = 0;
+    sys.flags.allow_pending_jog = On;
+    g_jog_cancel_count = 0;
+
+    stream_disconnect(&base_stream);
+
+    ASSERT_TRUE((sys.rt_exec_state & EXEC_MOTION_CANCEL) != 0);
+    ASSERT_TRUE(sys.flags.allow_pending_jog == Off);
+    ASSERT_EQ_INT(1, g_jog_cancel_count);
+
+    grbl.on_jog_cancel = prev_cb;
+    state_set(STATE_IDLE);
+    sys.rt_exec_state = 0;
+}
+
 int main(void)
 {
     test_crc_functions();
@@ -157,9 +255,10 @@ int main(void)
     test_gcode_macro_management();
     test_settings_override_backup();
     test_gcode_utils_scaling();
+    test_stream_disconnect_cancels_jog();
 
     if (g_failures == 0) {
-        printf("PASS: unit_tests (9 suites)\n");
+        printf("PASS: unit_tests (10 suites)\n");
         return 0;
     }
     fprintf(stderr, "FAIL: %d assertion(s) failed\n", g_failures);
