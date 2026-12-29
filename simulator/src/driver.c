@@ -32,6 +32,9 @@
 #include "platform.h"
 
 #include "grbl/hal.h"
+#if OTA_ENABLE
+#include "ota_plugin.h"
+#endif
 
 #ifndef SQUARING_ENABLED
 #define SQUARING_ENABLED 0
@@ -527,6 +530,10 @@ bool driver_init ()
     hal.driver_cap.probe_pull_up = On;
 	
 	board_init();
+
+#if OTA_ENABLE
+    ota_init();
+#endif
 
     // no need to move version check before init - compiler will fail any signature mismatch for existing entries
     return hal.version == 10;

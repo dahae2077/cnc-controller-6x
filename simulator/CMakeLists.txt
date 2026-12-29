@@ -104,6 +104,19 @@ if(UNIX)
     endif(APPLE)
 endif(UNIX)
 
+set(OTA_CORE_DIR "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/ota")
+
+target_sources(grbl PRIVATE
+    src/ota_sim_flash.c
+    src/ota_sim_platform.c
+    "${OTA_CORE_DIR}/ota_crypto.c"
+    "${OTA_CORE_DIR}/ota_meta.c"
+    "${OTA_CORE_DIR}/ota_protocol.c"
+    "${OTA_CORE_DIR}/ota_plugin.c"
+)
+target_include_directories(grbl PUBLIC "${OTA_CORE_DIR}")
+target_compile_definitions(grbl PUBLIC OTA_ENABLE=1)
+
 add_executable(grblHAL_sim 
     src/main.c 
     src/simulator.c
@@ -134,7 +147,6 @@ add_executable(unit_tests
 target_link_libraries(unit_tests PRIVATE grbl m)
 add_test(NAME unit_tests COMMAND unit_tests)
 
-set(OTA_CORE_DIR "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/ota")
 add_executable(test_ota
     tests/unit/test_ota.c
     src/ota_sim_flash.c

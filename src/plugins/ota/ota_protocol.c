@@ -166,7 +166,7 @@ static ota_proto_error_t handle_status (ota_proto_ctx_t *ctx)
     char buf[160];
     ota_proto_format_status(ctx, buf, sizeof(buf));
     emit(ctx, buf);
-    emit(ctx, "\r\n");
+    emit(ctx, "\r\nok\r\n");
     return OTA_PROTO_OK;
 }
 

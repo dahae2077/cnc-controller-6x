@@ -130,6 +130,7 @@ static void test_identity_and_status (void)
     assert(ota_proto_handle_line(&ctx, "$OTA:STATUS") == OTA_PROTO_OK);
     assert(strstr(resp_buf, "[OTA:STATE=IDLE|") != NULL);
     assert(strstr(resp_buf, "SLOT=524288]") != NULL);
+    assert(strstr(resp_buf, "\r\nok\r\n") != NULL);
 }
 
 static void test_happy_path_and_manual_rollback (void)
