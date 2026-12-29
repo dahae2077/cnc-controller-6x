@@ -7,11 +7,19 @@
 #include "ota_plugin.h"
 #include "ota_protocol.h"
 #include "hal.h"
+#include "protocol.h"
 #include "state_machine.h"
 #include "spindle_control.h"
 #include "report.h"
 #include "task.h"
 #include <string.h>
+
+_Static_assert(OTA_EFFECTIVE_LINE_BUFFER_SIZE == LINE_BUFFER_SIZE,
+               "OTA_EFFECTIVE_LINE_BUFFER_SIZE must match grblHAL LINE_BUFFER_SIZE");
+_Static_assert(OTA_MAX_CHUNK_BYTES >= OTA_FLASH_WORD_SIZE && (OTA_MAX_CHUNK_BYTES % OTA_FLASH_WORD_SIZE) == 0UL,
+               "OTA_MAX_CHUNK_BYTES must be a positive multiple of OTA_FLASH_WORD_SIZE");
+_Static_assert(OTA_DATA_MAX_LINE_LEN(OTA_MAX_CHUNK_BYTES) <= (LINE_BUFFER_SIZE - 1U),
+               "Worst-case $OTA:DATA line must fit within grblHAL LINE_BUFFER_SIZE - 1");
 
 static ota_proto_ctx_t ota_ctx;
 static on_report_options_ptr on_report_options;

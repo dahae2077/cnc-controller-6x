@@ -9,6 +9,13 @@
 #include <stdio.h>
 #include <string.h>
 
+_Static_assert(OTA_MAX_CHUNK_BYTES >= OTA_FLASH_WORD_SIZE,
+               "OTA_MAX_CHUNK_BYTES must be at least one flashword");
+_Static_assert((OTA_MAX_CHUNK_BYTES % OTA_FLASH_WORD_SIZE) == 0UL,
+               "OTA_MAX_CHUNK_BYTES must be aligned to OTA_FLASH_WORD_SIZE");
+_Static_assert(OTA_DATA_MAX_LINE_LEN(OTA_MAX_CHUNK_BYTES) <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1UL),
+               "Worst-case $OTA:DATA line exceeds OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1");
+
 static void emit (const ota_proto_ctx_t *ctx, const char *s)
 {
     if (ctx && ctx->cb.write_str && s)

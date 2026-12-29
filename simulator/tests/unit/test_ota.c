@@ -1,6 +1,14 @@
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#define TEST_CHECK(cond) do { \
+    if (!(cond)) { \
+        fprintf(stderr, "TEST_CHECK failed at %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+        exit(1); \
+    } \
+} while (0)
 
 #include "ota_config.h"
 #include "ota_crypto.h"
@@ -81,33 +89,46 @@ static void upload_dummy_image (ota_proto_ctx_t *ctx, const uint8_t *img, uint32
     ota_sha256_compute(img, size, sha);
     ota_bytes_to_hex(sha, 32, sha_hex);
 
-    char cmd[OTA_LINE_BUFFER_SIZE];
+    char cmd[OTA_EFFECTIVE_LINE_BUFFER_SIZE];
     reset_resp();
-    snprintf(cmd, sizeof(cmd), "$OTA:BEGIN %lu %s %s", (unsigned long)size, sha_hex, ver);
-    assert(ota_proto_handle_line(ctx, cmd) == OTA_PROTO_OK);
-    assert(strcmp(resp_buf, "ok OTA 512 524288\r\n") == 0);
+    int written = snprintf(cmd, sizeof(cmd), "$OTA:BEGIN %lu %s %s", (unsigned long)size, sha_hex, ver);
+    TEST_CHECK(written > 0 && (size_t)written <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1U));
+    TEST_CHECK(ota_proto_handle_line(ctx, cmd) == OTA_PROTO_OK);
+
+    unsigned long negotiated_chunk = 0;
+    unsigned long negotiated_slot = 0;
+    int parsed = sscanf(resp_buf, "ok OTA %lu %lu", &negotiated_chunk, &negotiated_slot);
+    TEST_CHECK(parsed == 2);
+    char expected_resp[64];
+    snprintf(expected_resp, sizeof(expected_resp), "ok OTA %lu %lu\r\n", negotiated_chunk, negotiated_slot);
+    TEST_CHECK(strcmp(resp_buf, expected_resp) == 0);
+    TEST_CHECK(negotiated_chunk == OTA_MAX_CHUNK_BYTES);
+    TEST_CHECK(negotiated_slot == OTA_SLOT_SIZE);
+    TEST_CHECK(negotiated_chunk >= OTA_FLASH_WORD_SIZE);
+    TEST_CHECK((negotiated_chunk % OTA_FLASH_WORD_SIZE) == 0UL);
 
     uint32_t seq = 0;
-    for (uint32_t off = 0; off < size; off += OTA_MAX_CHUNK_BYTES) {
-        uint32_t n = (size - off > OTA_MAX_CHUNK_BYTES) ? OTA_MAX_CHUNK_BYTES : (size - off);
+    for (uint32_t off = 0; off < size; off += (uint32_t)negotiated_chunk) {
+        uint32_t n = (size - off > (uint32_t)negotiated_chunk) ? (uint32_t)negotiated_chunk : (size - off);
         char crc_hex[9];
         ota_u32_to_hex8(ota_crc32(img + off, n), crc_hex);
         char b64[720];
-        assert(ota_base64_encode(img + off, n, b64, sizeof(b64)) > 0);
-        snprintf(cmd, sizeof(cmd), "$OTA:DATA %lu %s %s", (unsigned long)seq, crc_hex, b64);
+        TEST_CHECK(ota_base64_encode(img + off, n, b64, sizeof(b64)) > 0);
+        written = snprintf(cmd, sizeof(cmd), "$OTA:DATA %lu %s %s", (unsigned long)seq, crc_hex, b64);
+        TEST_CHECK(written > 0 && (size_t)written <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1U));
 
         reset_resp();
-        assert(ota_proto_handle_line(ctx, cmd) == OTA_PROTO_OK);
+        TEST_CHECK(ota_proto_handle_line(ctx, cmd) == OTA_PROTO_OK);
 
         /* Idempotent re-send of the same seq */
         reset_resp();
-        assert(ota_proto_handle_line(ctx, cmd) == OTA_PROTO_OK);
+        TEST_CHECK(ota_proto_handle_line(ctx, cmd) == OTA_PROTO_OK);
         seq++;
     }
 
     reset_resp();
-    assert(ota_proto_handle_line(ctx, "$OTA:END") == OTA_PROTO_OK);
-    assert(strcmp(resp_buf, "ok VERIFIED\r\n") == 0);
+    TEST_CHECK(ota_proto_handle_line(ctx, "$OTA:END") == OTA_PROTO_OK);
+    TEST_CHECK(strcmp(resp_buf, "ok VERIFIED\r\n") == 0);
 }
 
 static void test_identity_and_status (void)
@@ -295,6 +316,110 @@ static void test_powerloss_recovery_backing_up (void)
     assert(check[0] == 0x55);
 }
 
+static void test_chunk_negotiation_fits_line_buffer (void)
+{
+    ota_sim_flash_init(&sim);
+    const ota_flash_hal_t *flash = ota_sim_flash_bind(&sim);
+
+    ota_proto_callbacks_t cb = { capture_write, always_true, always_true };
+    ota_proto_ctx_t ctx;
+    sim.app_mode_guards = true;
+    ota_proto_init(&ctx, flash, &cb);
+
+    /* Stream multiple full OTA_MAX_CHUNK_BYTES chunks (seq = 0, 1, 2) */
+    uint8_t multi_img[3U * OTA_MAX_CHUNK_BYTES];
+    for (size_t i = 0; i < sizeof(multi_img); i++)
+        multi_img[i] = (uint8_t)((i * 37U + 13U) & 0xFFU);
+
+    uint8_t sha[32];
+    char sha_hex[65];
+    ota_sha256_compute(multi_img, (uint32_t)sizeof(multi_img), sha);
+    ota_bytes_to_hex(sha, 32, sha_hex);
+
+    char cmd[OTA_EFFECTIVE_LINE_BUFFER_SIZE];
+    int written = snprintf(cmd, sizeof(cmd), "$OTA:BEGIN %lu %s %s",
+                           (unsigned long)sizeof(multi_img), sha_hex, "1.3.0");
+    TEST_CHECK(written > 0 && (size_t)written <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1U));
+    TEST_CHECK(strlen(cmd) <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1U));
+
+    reset_resp();
+    TEST_CHECK(ota_proto_handle_line(&ctx, cmd) == OTA_PROTO_OK);
+
+    unsigned long negotiated_chunk = 0;
+    unsigned long negotiated_slot = 0;
+    int parsed = sscanf(resp_buf, "ok OTA %lu %lu", &negotiated_chunk, &negotiated_slot);
+    TEST_CHECK(parsed == 2);
+    char expected_resp[64];
+    snprintf(expected_resp, sizeof(expected_resp), "ok OTA %lu %lu\r\n", negotiated_chunk, negotiated_slot);
+    TEST_CHECK(strcmp(resp_buf, expected_resp) == 0);
+    TEST_CHECK(negotiated_chunk == OTA_MAX_CHUNK_BYTES);
+    TEST_CHECK(negotiated_slot == OTA_SLOT_SIZE);
+    TEST_CHECK(negotiated_chunk >= OTA_FLASH_WORD_SIZE);
+    TEST_CHECK((negotiated_chunk % OTA_FLASH_WORD_SIZE) == 0UL);
+
+    for (uint32_t seq = 0; seq < 3U; seq++) {
+        uint32_t off = seq * (uint32_t)OTA_MAX_CHUNK_BYTES;
+        uint8_t *chunk = multi_img + off;
+        char crc_hex[9];
+        ota_u32_to_hex8(ota_crc32(chunk, (size_t)OTA_MAX_CHUNK_BYTES), crc_hex);
+        char b64[720];
+        TEST_CHECK(ota_base64_encode(chunk, (size_t)OTA_MAX_CHUNK_BYTES, b64, sizeof(b64)) > 0);
+        written = snprintf(cmd, sizeof(cmd), "$OTA:DATA %lu %s %s",
+                           (unsigned long)seq, crc_hex, b64);
+        TEST_CHECK(written > 0 && (size_t)written <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1U));
+        TEST_CHECK(strlen(cmd) <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1U));
+
+        reset_resp();
+        TEST_CHECK(ota_proto_handle_line(&ctx, cmd) == OTA_PROTO_OK);
+        snprintf(expected_resp, sizeof(expected_resp), "ok %lu\r\n", (unsigned long)seq);
+        TEST_CHECK(strcmp(resp_buf, expected_resp) == 0);
+    }
+
+    reset_resp();
+    TEST_CHECK(ota_proto_handle_line(&ctx, "$OTA:END") == OTA_PROTO_OK);
+    TEST_CHECK(strcmp(resp_buf, "ok VERIFIED\r\n") == 0);
+
+    /* Worst-case high sequence number (OTA_SLOT_SIZE / OTA_MAX_CHUNK_BYTES) - 1 */
+    ota_proto_init(&ctx, flash, &cb);
+    uint32_t high_seq = (uint32_t)(OTA_SLOT_SIZE / OTA_MAX_CHUNK_BYTES) - 1U;
+    uint32_t high_offset = high_seq * (uint32_t)OTA_MAX_CHUNK_BYTES;
+    uint32_t total_size = high_offset + (uint32_t)OTA_MAX_CHUNK_BYTES;
+    TEST_CHECK(total_size <= OTA_SLOT_SIZE);
+
+    written = snprintf(cmd, sizeof(cmd), "$OTA:BEGIN %lu %s %s",
+                       (unsigned long)total_size, sha_hex, "1.3.1");
+    TEST_CHECK(written > 0 && (size_t)written <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1U));
+    reset_resp();
+    TEST_CHECK(ota_proto_handle_line(&ctx, cmd) == OTA_PROTO_OK);
+
+    ctx.expected_size = total_size;
+    ctx.next_seq = high_seq;
+    ctx.last_written_seq = high_seq - 1U;
+    ctx.has_written_seq = true;
+    ctx.bytes_received = high_offset;
+    ctx.fw_addr = OTA_STAGING_ADDR + high_offset;
+    ctx.fw_pos = 0U;
+    TEST_CHECK(ota_is_staging_addr_valid(ctx.fw_addr, (uint32_t)OTA_MAX_CHUNK_BYTES));
+
+    uint8_t full_chunk[OTA_MAX_CHUNK_BYTES];
+    for (size_t i = 0; i < sizeof(full_chunk); i++)
+        full_chunk[i] = (uint8_t)((i ^ 0xA5U) & 0xFFU);
+
+    char crc_hex[9];
+    ota_u32_to_hex8(ota_crc32(full_chunk, sizeof(full_chunk)), crc_hex);
+    char b64[720];
+    TEST_CHECK(ota_base64_encode(full_chunk, sizeof(full_chunk), b64, sizeof(b64)) > 0);
+    written = snprintf(cmd, sizeof(cmd), "$OTA:DATA %lu %s %s",
+                       (unsigned long)high_seq, crc_hex, b64);
+    TEST_CHECK(written > 0 && (size_t)written <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1U));
+    TEST_CHECK(strlen(cmd) <= (OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1U));
+
+    reset_resp();
+    TEST_CHECK(ota_proto_handle_line(&ctx, cmd) == OTA_PROTO_OK);
+    snprintf(expected_resp, sizeof(expected_resp), "ok %lu\r\n", (unsigned long)high_seq);
+    TEST_CHECK(strcmp(resp_buf, expected_resp) == 0);
+}
+
 int main (void)
 {
     test_golden_vectors();
@@ -303,6 +428,7 @@ int main (void)
     test_happy_path_and_manual_rollback();
     test_auto_rollback_on_trial_boot_limit();
     test_powerloss_recovery_backing_up();
+    test_chunk_negotiation_fits_line_buffer();
     printf("All OTA unit tests passed.\n");
     return 0;
 }

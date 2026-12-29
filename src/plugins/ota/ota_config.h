@@ -70,12 +70,38 @@
 /* Bank 2 S7 (128 KB): Primary NVS (EEPROM_EMUL - unchanged) */
 #define OTA_NVS_PRIMARY_ADDR      0x081E0000UL
 
+/* Effective grblHAL line buffer size (matches protocol.h default 257 when not passed via -D).
+   Avoid C type casts here so macros remain valid in preprocessor #if expressions. */
+#ifdef LINE_BUFFER_SIZE
+#define OTA_EFFECTIVE_LINE_BUFFER_SIZE ((LINE_BUFFER_SIZE) + 0UL)
+#else
+#define OTA_EFFECTIVE_LINE_BUFFER_SIZE 257UL
+#endif
+
+/* Worst-case $OTA:DATA line length (excluding CR/LF & NUL):
+   "$OTA:DATA " (10) + max 6-digit seq (6) + " " (1) + crc32 (8) + " " (1) + base64(N) */
+#define OTA_DATA_B64_LEN(bytes)        (((((bytes) + 0UL) + 2UL) / 3UL) * 4UL)
+#define OTA_DATA_LINE_OVERHEAD         26UL
+#define OTA_DATA_MAX_LINE_LEN(bytes)   (OTA_DATA_LINE_OVERHEAD + OTA_DATA_B64_LEN(bytes))
+
 /* Protocol transfer parameters */
-#define OTA_MAX_CHUNK_BYTES       512UL
-#define OTA_MAX_ATTEMPTS          3U
-#define OTA_WATCHDOG_SEC          8U
-#define OTA_VERSION_MAX_LEN       16U
-#define OTA_LINE_BUFFER_SIZE      768U
+#define OTA_LINE_BUFFER_SIZE           OTA_EFFECTIVE_LINE_BUFFER_SIZE
+#define OTA_MAX_CHUNK_CAP              512UL
+
+#if OTA_EFFECTIVE_LINE_BUFFER_SIZE > (OTA_DATA_LINE_OVERHEAD + 1UL)
+#define OTA_DERIVED_RAW_MAX            (((OTA_EFFECTIVE_LINE_BUFFER_SIZE - 1UL - OTA_DATA_LINE_OVERHEAD) / 4UL) * 3UL)
+#else
+#define OTA_DERIVED_RAW_MAX            0UL
+#endif
+#define OTA_DERIVED_ALIGNED_CHUNK      ((OTA_DERIVED_RAW_MAX / OTA_FLASH_WORD_SIZE) * OTA_FLASH_WORD_SIZE)
+
+#ifndef OTA_MAX_CHUNK_BYTES
+#define OTA_MAX_CHUNK_BYTES            ((OTA_DERIVED_ALIGNED_CHUNK > OTA_MAX_CHUNK_CAP) ? OTA_MAX_CHUNK_CAP : OTA_DERIVED_ALIGNED_CHUNK)
+#endif
+
+#define OTA_MAX_ATTEMPTS               3U
+#define OTA_WATCHDOG_SEC               8U
+#define OTA_VERSION_MAX_LEN            16U
 
 /* Metadata record constants */
 #define OTA_META_MAGIC            0x47504F54UL /* "GPOT" */

@@ -157,6 +157,17 @@ add_executable(test_ota
 target_include_directories(test_ota PRIVATE "${OTA_CORE_DIR}" src)
 add_test(NAME test_ota COMMAND test_ota)
 
+add_executable(test_ota_lb769
+    tests/unit/test_ota.c
+    src/ota_sim_flash.c
+    "${OTA_CORE_DIR}/ota_crypto.c"
+    "${OTA_CORE_DIR}/ota_meta.c"
+    "${OTA_CORE_DIR}/ota_protocol.c"
+)
+target_include_directories(test_ota_lb769 PRIVATE "${OTA_CORE_DIR}" src)
+target_compile_definitions(test_ota_lb769 PRIVATE LINE_BUFFER_SIZE=769)
+add_test(NAME test_ota_lb769 COMMAND test_ota_lb769)
+
 add_executable(grblHAL_validator
     src/eeprom.c
     src/grbl_eeprom_extensions.c
