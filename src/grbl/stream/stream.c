@@ -221,8 +221,14 @@ FLASHMEM bool stream_rx_suspend (stream_rx_buffer_t *rxbuffer, bool suspend)
 FLASHMEM bool stream_await_tx_clear (const io_stream_t *stream)
 {
     if(stream->get_tx_buffer_count) {
-        while(stream->get_tx_buffer_count())
+        uint32_t start = hal.get_elapsed_ticks ? hal.get_elapsed_ticks() : 0U;
+        while(stream->get_tx_buffer_count()) {
+            if(sys.rt_exec_state & EXEC_RESET)
+                return false;
+            if(hal.get_elapsed_ticks && (uint32_t)(hal.get_elapsed_ticks() - start) >= 500U)
+                return false;
             task_execute(false);
+        }
     }
 
     return !!stream->get_tx_buffer_count;

@@ -54,6 +54,9 @@ int main (void)
     const ota_flash_hal_t *flash = ota_platform_get_flash_hal();
     ota_meta_t meta;
 
+    if (flash && flash->enable_iwdg)
+        flash->enable_iwdg(8U);
+
     if (ota_bootloader_process(flash, &meta) == OTA_BOOT_JUMP_APP)
         jump_to_app(OTA_ACTIVE_ADDR);
 

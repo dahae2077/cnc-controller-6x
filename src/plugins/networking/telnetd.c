@@ -585,7 +585,17 @@ FLASHMEM void telnetd_poll (void)
 
 FLASHMEM void telnetd_close_connections (void)
 {
+    if(streamSession.pcb != NULL) {
+        tcp_arg(streamSession.pcb, NULL);
+        tcp_recv(streamSession.pcb, NULL);
+        tcp_sent(streamSession.pcb, NULL);
+        tcp_err(streamSession.pcb, NULL);
+        tcp_poll(streamSession.pcb, NULL, 1);
+        tcp_abort(streamSession.pcb);
+        streamSession.pcb = NULL;
+    }
     streamClose(&streamSession);
+    telnet_state_free(&streamSession);
 }
 
 FLASHMEM void telnetd_stop (void)
@@ -616,8 +626,17 @@ FLASHMEM void telnetd_stop (void)
 
 FLASHMEM static void onNetworkEvent (const char *interface, network_status_t status)
 {
-    if((telnet_server.link_lost = !status.flags.link_up) && streamSession.pcb)
-        telnet_close_conn(&streamSession, streamSession.pcb);
+    if((telnet_server.link_lost = !status.flags.link_up) && streamSession.pcb) {
+        tcp_arg(streamSession.pcb, NULL);
+        tcp_recv(streamSession.pcb, NULL);
+        tcp_sent(streamSession.pcb, NULL);
+        tcp_err(streamSession.pcb, NULL);
+        tcp_poll(streamSession.pcb, NULL, 1);
+        tcp_abort(streamSession.pcb);
+        streamSession.pcb = NULL;
+        streamClose(&streamSession);
+        telnet_state_free(&streamSession);
+    }
 
     on_network_event(interface, status);
 }

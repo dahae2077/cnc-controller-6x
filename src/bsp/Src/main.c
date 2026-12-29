@@ -289,6 +289,9 @@ void SystemClock_Config(void)
       Error_Handler();
     }
 
+    /* Enable Clock Security System (HSE failure triggers NMI -> bsp_force_safe_outputs) */
+    HAL_RCC_EnableCSS();
+
     PeriphClkInitStruct.PeriphClockSelection  = RCC_PERIPHCLK_SPI123 | RCC_PERIPHCLK_SPI45 | RCC_PERIPHCLK_I2C123 |
                                                 RCC_PERIPHCLK_USART16 | RCC_PERIPHCLK_USART234578;
     PeriphClkInitStruct.Spi123ClockSelection  = RCC_SPI123CLKSOURCE_PLL;

@@ -68,7 +68,7 @@ static void set_rpm (float rpm, bool block)
     if(busy && !block)
         return;
 
-    uint16_t data = ((uint32_t)(rpm)) / vfd_config.in_divider * vfd_config.in_multiplier;
+    uint16_t data = vfd_config.in_divider ? (uint16_t)(((uint32_t)(rpm)) / vfd_config.in_divider * vfd_config.in_multiplier) : 0U;
 
     modbus_message_t rpm_cmd = {
         .context = (void *)VFD_SetRPM,
@@ -175,7 +175,7 @@ static spindle_state_t spindleGetState (spindle_ptrs_t *spindle)
 
 static float f2rpm (uint16_t f)
 {
-    return (float)f * (vfd_config.out_multiplier / vfd_config.out_divider);
+    return (vfd_config.out_divider > 0.0f) ? (float)f * (vfd_config.out_multiplier / vfd_config.out_divider) : 0.0f;
 }
 
 static void rx_packet (modbus_message_t *msg)

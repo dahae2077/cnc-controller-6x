@@ -463,9 +463,10 @@ ISR_CODE static void st_spindle_sync_out (stepper_t *stepper)
 
 //! \cond
 
+static uint32_t st_cycles_per_tick = 0;
+
 ISR_CODE void ISR_FUNC(stepper_driver_interrupt_handler)(void)
 {
-    static uint32_t cycles_per_tick = 0;
 #if ENABLE_BACKLASH_COMPENSATION
     static bool backlash_motion;
 #endif
@@ -496,8 +497,8 @@ ISR_CODE void ISR_FUNC(stepper_driver_interrupt_handler)(void)
             st.exec_segment = (segment_t *)segment_buffer.tail;
 
             // Initialize step segment timing per step.
-            if(st.exec_segment->cycles_per_tick != cycles_per_tick)
-                hal.stepper.cycles_per_tick((cycles_per_tick = st.exec_segment->cycles_per_tick));
+            if(st.exec_segment->cycles_per_tick != st_cycles_per_tick)
+                hal.stepper.cycles_per_tick((st_cycles_per_tick = st.exec_segment->cycles_per_tick));
 
             //  Load number of steps to execute.
             st.step_count = st.exec_segment->n_step; // NOTE: Can sometimes be zero when moving slow.
@@ -585,7 +586,7 @@ ISR_CODE void ISR_FUNC(stepper_driver_interrupt_handler)(void)
                 st.exec_block->spindle->update_pwm(st.exec_block->spindle, st.exec_block->spindle->pwm_off_value);
             }
 
-            cycles_per_tick = 0;
+            st_cycles_per_tick = 0;
             st.resume_block = st.exec_block;
             st.exec_block = NULL;
             system_set_exec_state_flag(EXEC_CYCLE_COMPLETE); // Flag main program for cycle complete
@@ -736,6 +737,7 @@ FLASHMEM void st_reset (void)
         hal.probe.configure(false, false);
 
     st_go_idle(); // Initialize stepper driver idle state.
+    st_cycles_per_tick = 0;
 
 #if SPINDLE_SYNC_ENABLE
     if(hal.stepper.pulse_start == st_spindle_sync_out)
@@ -1412,6 +1414,8 @@ if(jlog.idx < sizeof(jlog.data) - 1 && prep.ramp_type != Ramp_Cruise) {
             prep_segment->amass_level = 0;
 #endif
 
+        if(cycles == 0U)
+            cycles = 1U;
         prep_segment->cycles_per_tick = cycles;
         prep_segment->current_rate = prep.current_speed;
         prep_segment->ramp_type = prep.ramp_type;

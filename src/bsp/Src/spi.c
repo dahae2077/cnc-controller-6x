@@ -384,17 +384,17 @@ spi_cap_t spi_start (spi_slave_t *device)
 
 uint8_t spi_get_byte (void)
 {
-    uint8_t byte;
-    HAL_SPI_Receive(&spi_port, &byte, 1, 1000);
+    uint8_t byte = 0;
+    HAL_SPI_Receive(&spi_port, &byte, 1, 50);
     return byte;
 }
 
 uint8_t spi_put_byte (uint8_t tx_byte)
 {
-    uint8_t rx_byte;
+    uint8_t rx_byte = 0;
 
     // using TransmitReceive as TMC_SPI code uses the RX byte in some cases.
-    HAL_SPI_TransmitReceive(&spi_port, &tx_byte, &rx_byte, 1, 1000);
+    HAL_SPI_TransmitReceive(&spi_port, &tx_byte, &rx_byte, 1, 50);
 
     return rx_byte;
 }

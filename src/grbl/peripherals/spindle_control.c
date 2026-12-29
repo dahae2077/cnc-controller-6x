@@ -874,14 +874,14 @@ FLASHMEM static bool spindle_set_state_wait (spindle_ptrs_t *spindle, spindle_st
                 if(at_speed)
                     ok = delay_ms == 0 || spindle->cap.torch || delay_sec((float)delay_ms / 1000.0f, sys.suspend ? DelayMode_SysSuspend : DelayMode_Dwell);
                 else {
-                    uint16_t delay = 0;
+                    uint32_t delay = 0;
                     if(delay_ms == 0)
                         delay_ms = 60000; // one minute...
                     do {
                         if(!delay_sec(0.2f, sys.suspend ? DelayMode_SysSuspend : DelayMode_Dwell))
                             break;
-                        delay += 200;
-                        if(delay > delay_ms) {
+                        delay += 200U;
+                        if(delay > (uint32_t)delay_ms) {
                             gc_spindle_off();
                             system_raise_alarm(Alarm_Spindle);
                             break;
@@ -1002,7 +1002,7 @@ FLASHMEM bool spindle_is_on (void)
     bool on = false;
 
     spindle_ptrs_t *spindle;
-    uint_fast8_t spindle_num = N_SYS_SPINDLE;
+    uint_fast8_t spindle_num = N_ENA_SPINDLE;
     do {
         if((spindle = spindle_get(--spindle_num)))
             on = spindle->get_state(spindle).on;

@@ -279,7 +279,7 @@ FLASHMEM static bool homing_cycle (axes_signals_t cycle, axes_signals_t auto_squ
     squaring_mode_t squaring_mode = SquaringMode_Both;
     coord_data_t distance, target, homing_rate;
     plan_line_data_t plan_data;
-    rt_exec_t rt_exec, rt_exec_states = EXEC_SAFETY_DOOR|EXEC_RESET|EXEC_CYCLE_COMPLETE;
+    rt_exec_t rt_exec, rt_exec_states = EXEC_SAFETY_DOOR|EXEC_RESET|EXEC_STOP|EXEC_CYCLE_COMPLETE;
 
     // Initialize plan data struct for homing motion.
 
@@ -447,8 +447,8 @@ FLASHMEM static bool homing_cycle (axes_signals_t cycle, axes_signals_t auto_squ
                     report_realtime_status(hal.stream.write_all, &hal.stream.report);
                 } else {
 
-                    // Homing failure condition: Reset issued during cycle.
-                    if (rt_exec & EXEC_RESET)
+                    // Homing failure condition: Reset or Stop issued during cycle.
+                    if (rt_exec & (EXEC_RESET|EXEC_STOP))
                         system_set_exec_alarm(Alarm_HomingFailReset);
 
                     // Homing failure condition: Safety door was opened.
