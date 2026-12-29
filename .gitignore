@@ -20,6 +20,10 @@ EEPROM.DAT
 __pycache__/
 *.pyc
 
+# Local-only reference materials & personal notes
+References/
+docs/hardware/next_controller_design_notes_ko.md
+
 # OS files
 Thumbs.db
 ehthumbs.db
