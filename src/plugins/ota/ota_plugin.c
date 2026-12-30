@@ -103,8 +103,9 @@ bool ota_plugin_handle_raw_line (const char *line)
     if (err != OTA_PROTO_OK) {
         grbl.report.status_message(Status_InvalidStatement);
     } else if (ota_ctx.pending_reboot) {
-        /* Trigger deferred reboot after TCP/UART TX flush */
-        task_add_immediate(ota_execute_reboot, NULL);
+        /* Let ota_on_execute_realtime() flush TCP/UART TX before resetting */
+        ota_ctx.pending_reboot = false;
+        task_add_delayed(ota_execute_reboot, NULL, 150);
     }
 
     return true;

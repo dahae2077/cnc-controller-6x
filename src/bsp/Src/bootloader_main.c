@@ -41,7 +41,9 @@ static void jump_to_app (uint32_t app_addr)
     __DSB();
     __ISB();
 
+    __set_CONTROL(0U);
     __set_MSP(sp);
+    __enable_irq();
     ((app_entry_t)entry)();
 
     while (1) {}

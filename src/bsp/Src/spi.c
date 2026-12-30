@@ -151,8 +151,9 @@ static uint8_t scratch_buffer[align_up(SPI_SCRATCH_BUFFER_SIZE, __SCB_DCACHE_LIN
 static void spi_wait_dma_ready (void)
 {
     uint32_t start = HAL_GetTick();
+    uint32_t guard = 20000000U;
     while (spi_port.State != HAL_SPI_STATE_READY) {
-        if ((uint32_t)(HAL_GetTick() - start) >= SPI_DMA_TIMEOUT_MS) {
+        if ((uint32_t)(HAL_GetTick() - start) >= SPI_DMA_TIMEOUT_MS || --guard == 0U) {
             HAL_SPI_Abort(&spi_port);
             break;
         }
@@ -404,7 +405,7 @@ bool spi_write (uint8_t *data, uint16_t len)
     bool use_dma = false;
 
 #if USE_SPI_DMA
-    if (len >= SPI_DMA_THRESHOLD)
+    if (len >= SPI_DMA_THRESHOLD && __get_PRIMASK() == 0U)
         use_dma = true;
 #endif
 
@@ -439,7 +440,7 @@ bool spi_read (uint8_t *data, uint16_t len)
     bool use_scratch_buffer = false;
 
 #if USE_SPI_DMA
-    if (len >= SPI_DMA_THRESHOLD)
+    if (len >= SPI_DMA_THRESHOLD && __get_PRIMASK() == 0U)
         use_dma = true;
 #if L1_CACHE_ENABLE
     // If using data cache, the RX buffer must be aligned to cache line boundaries
