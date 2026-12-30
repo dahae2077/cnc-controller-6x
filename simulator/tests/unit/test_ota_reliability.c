@@ -587,7 +587,7 @@ static void test_app_mode_flash_guards (void)
     printf("  [PASS] app-mode flash protection guards\n");
 }
 
-/* 12. Probe: power-loss during metadata sector erase while in non-IDLE state */
+/* 12. Metadata sector erase safety: never erase mid-transition (non-IDLE), compact proactively in IDLE */
 static void test_meta_erase_powerloss_in_non_idle_probe (void)
 {
     const ota_flash_hal_t *flash = NULL;
@@ -596,22 +596,35 @@ static void test_meta_erase_powerloss_in_non_idle_probe (void)
     ota_meta_t meta;
     TEST_CHECK(ota_meta_load(flash, &meta, NULL));
 
-    /* Fill metadata sector to the very last slot while transitioning to APPLYING */
+    /* Fill metadata sector to the very last slot while keeping non-IDLE state (APPLYING) */
+    meta.state = OTA_STATE_APPLYING;
     for (uint32_t i = 1; i < OTA_META_MAX_RECORDS; i++) {
-        meta.state = (i == OTA_META_MAX_RECORDS - 1U) ? OTA_STATE_APPLYING : OTA_STATE_IDLE;
         TEST_CHECK(ota_meta_append(flash, &meta));
     }
 
-    /* Next append forces a full sector erase while meta.state is APPLYING (non-IDLE) */
+    /* Next append while APPLYING MUST fail WITHOUT erasing metadata sector */
     sim.fault = OTA_FAULT_POWERLOSS_ON_META_ERASE;
+    sim.fault_triggered = false;
     meta.state = OTA_STATE_TRIAL_BOOT;
     bool ok = ota_meta_append(flash, &meta);
     TEST_CHECK(!ok);
-    TEST_CHECK(sim.fault_triggered);
-    /* Since erase failed before wiping, prior APPLYING record is still readable in sim */
+    TEST_CHECK(!sim.fault_triggered); /* erase_sector must NEVER have been called */
+
     ota_meta_t after;
     TEST_CHECK(ota_meta_load(flash, &after, NULL));
-    printf("  [PASS] metadata wrap-around erase guard probe (NOTE: erase not gated by IDLE in ota_meta.c)\n");
+    TEST_CHECK(after.state == OTA_STATE_APPLYING);
+
+    /* Now verify proactive compaction in IDLE before reserve headroom is consumed */
+    setup_baseline(&flash, 1024, 0xAA, 512, 0xBB);
+    TEST_CHECK(ota_meta_load(flash, &meta, NULL));
+    meta.state = OTA_STATE_IDLE;
+    for (uint32_t i = 1; i < (OTA_META_MAX_RECORDS - OTA_META_RESERVE_RECORDS) + 2U; i++) {
+        TEST_CHECK(ota_meta_append(flash, &meta));
+    }
+    uint32_t slot_idx = 999U;
+    TEST_CHECK(ota_meta_load(flash, &after, &slot_idx));
+    TEST_CHECK(slot_idx < OTA_META_RESERVE_RECORDS); /* compacted back near slot 0 */
+    printf("  [PASS] metadata non-IDLE erase blocked & IDLE proactive compaction verified\n");
 }
 
 int main (void)

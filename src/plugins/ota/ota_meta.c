@@ -117,29 +117,50 @@ bool ota_meta_append (const ota_flash_hal_t *hal, ota_meta_t *meta)
         return false;
 
     if (ota_meta_load(hal, &current, &last_idx)) {
+        bool is_safe_erase_state = (current.state == OTA_STATE_IDLE || current.state == OTA_STATE_ROLLED_BACK);
         meta->seq = current.seq + 1U;
         next_idx = last_idx + 1U;
+
+        /* Find next fully erased slot */
+        ota_meta_t probe;
+        while (next_idx < OTA_META_MAX_RECORDS) {
+            uint32_t addr = OTA_META_ADDR + (next_idx * OTA_META_RECORD_SIZE);
+            if (!hal->read(addr, (uint8_t *)&probe, sizeof(probe)))
+                return false;
+            if (is_erased_slot((const uint8_t *)&probe, sizeof(probe)))
+                break;
+            next_idx++;
+        }
+
+        /* Proactive compaction: only erase metadata sector when in a safe stable state */
+        if (is_safe_erase_state && next_idx >= (OTA_META_MAX_RECORDS - OTA_META_RESERVE_RECORDS)) {
+            if (!hal->erase_sector(OTA_META_ADDR))
+                return false;
+            next_idx = 0;
+        } else if (next_idx >= OTA_META_MAX_RECORDS) {
+            /* Fail-safe: never erase metadata mid-transition when state is non-IDLE */
+            return false;
+        }
     } else {
         meta->seq = (meta->seq == 0) ? 1U : meta->seq + 1U;
         next_idx = 0;
-    }
 
-    /* Find next fully erased slot */
-    ota_meta_t probe;
-    while (next_idx < OTA_META_MAX_RECORDS) {
-        uint32_t addr = OTA_META_ADDR + (next_idx * OTA_META_RECORD_SIZE);
-        if (!hal->read(addr, (uint8_t *)&probe, sizeof(probe)))
-            return false;
-        if (is_erased_slot((const uint8_t *)&probe, sizeof(probe)))
-            break;
-        next_idx++;
-    }
+        /* Find next fully erased slot */
+        ota_meta_t probe;
+        while (next_idx < OTA_META_MAX_RECORDS) {
+            uint32_t addr = OTA_META_ADDR + (next_idx * OTA_META_RECORD_SIZE);
+            if (!hal->read(addr, (uint8_t *)&probe, sizeof(probe)))
+                return false;
+            if (is_erased_slot((const uint8_t *)&probe, sizeof(probe)))
+                break;
+            next_idx++;
+        }
 
-    if (next_idx >= OTA_META_MAX_RECORDS) {
-        /* Erase metadata sector when full */
-        if (!hal->erase_sector(OTA_META_ADDR))
-            return false;
-        next_idx = 0;
+        if (next_idx >= OTA_META_MAX_RECORDS) {
+            if (!hal->erase_sector(OTA_META_ADDR))
+                return false;
+            next_idx = 0;
+        }
     }
 
     meta->magic = OTA_META_MAGIC;

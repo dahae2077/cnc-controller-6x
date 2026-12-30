@@ -108,6 +108,7 @@
 #define OTA_META_STRUCT_VERSION   1U
 #define OTA_META_RECORD_SIZE      256UL        /* 8 x 32 B Flashwords = 512 records / 128 KB */
 #define OTA_META_MAX_RECORDS      (OTA_META_SIZE / OTA_META_RECORD_SIZE)
+#define OTA_META_RESERVE_RECORDS  16UL         /* Reserved for non-IDLE OTA transitions */
 
 /* Strict staging write range guard */
 static inline bool ota_is_staging_addr_valid (uint32_t addr, uint32_t len)
