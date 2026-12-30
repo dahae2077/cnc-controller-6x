@@ -45,7 +45,7 @@
 
 ## 관련 저장소 문서
 
-- [저장소 README](../README.md)
+- [저장소 README](../../README.md)
 - [전면 핀맵 상세 문서](../hardware/grblhal_pinmap_6axis_front_ko.md)
 - [후면 핀맵 상세 문서](../hardware/grblhal_pinmap_6axis_bottom_ko.md)
 - [OTA 프로토콜 명세서](../firmware/ota_protocol_spec.md)
