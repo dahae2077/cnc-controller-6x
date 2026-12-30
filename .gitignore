@@ -24,6 +24,10 @@ __pycache__/
 References/
 docs/hardware/next_controller_design_notes_ko.md
 
+# Local OTA test artifacts (never commit/push)
+ota-local-test/
+build-ota-test/
+
 # OS files
 Thumbs.db
 ehthumbs.db
