@@ -34,8 +34,20 @@ static bool sim_write_flashword (uint32_t addr, const uint8_t data[OTA_FLASH_WOR
 
     if (active_sim->fault == OTA_FAULT_POWERLOSS_ON_APPLY_WRITE_HALF && !active_sim->fault_triggered) {
         if (addr >= OTA_ACTIVE_ADDR && addr < (OTA_ACTIVE_ADDR + OTA_SLOT_SIZE)) {
+            uint32_t limit = active_sim->write_fail_after ? active_sim->write_fail_after : 16U;
             active_sim->apply_write_count++;
-            if (active_sim->apply_write_count >= 16U) {
+            if (active_sim->apply_write_count >= limit) {
+                active_sim->fault_triggered = true;
+                return false;
+            }
+        }
+    }
+
+    if (active_sim->fault == OTA_FAULT_POWERLOSS_ON_BACKUP_WRITE_HALF && !active_sim->fault_triggered) {
+        if (addr >= OTA_BACKUP_ADDR && addr < (OTA_BACKUP_ADDR + OTA_SLOT_SIZE)) {
+            uint32_t limit = active_sim->write_fail_after ? active_sim->write_fail_after : 16U;
+            active_sim->backup_write_count++;
+            if (active_sim->backup_write_count >= limit) {
                 active_sim->fault_triggered = true;
                 return false;
             }
@@ -80,6 +92,21 @@ static bool sim_erase_sector (uint32_t addr)
             active_sim->fault_triggered = true;
             return false;
         }
+        if (active_sim->fault == OTA_FAULT_POWERLOSS_ON_NVS_BACKUP_ERASE &&
+            addr >= OTA_NVS_BACKUP_ADDR && addr < (OTA_NVS_BACKUP_ADDR + OTA_NVS_SIZE)) {
+            active_sim->fault_triggered = true;
+            return false;
+        }
+        if (active_sim->fault == OTA_FAULT_POWERLOSS_ON_NVS_RESTORE_ERASE &&
+            addr >= OTA_NVS_PRIMARY_ADDR && addr < (OTA_NVS_PRIMARY_ADDR + OTA_NVS_SIZE)) {
+            active_sim->fault_triggered = true;
+            return false;
+        }
+        if (active_sim->fault == OTA_FAULT_POWERLOSS_ON_META_ERASE &&
+            addr >= OTA_META_ADDR && addr < (OTA_META_ADDR + OTA_META_SIZE)) {
+            active_sim->fault_triggered = true;
+            return false;
+        }
     }
 
     uint32_t sector_base = (addr - OTA_FLASH_BASE) & ~(OTA_SECTOR_SIZE - 1U);
@@ -120,9 +147,10 @@ static bool sim_validate_app_vector (uint32_t app_addr)
 
     bool sp_valid = ((sp >= 0x20000000UL) && (sp <= 0x20020000UL)) ||
                     ((sp >= 0x24000000UL) && (sp <= 0x24080000UL));
+    /* Reset_Handler is always linked for OTA_ACTIVE_ADDR even when reading from OTA_STAGING_ADDR */
     bool pc_valid = ((entry & 1UL) == 1UL) &&
-                    (entry >= app_addr) &&
-                    (entry < (app_addr + OTA_SLOT_SIZE));
+                    (entry >= OTA_ACTIVE_ADDR) &&
+                    (entry < (OTA_ACTIVE_ADDR + OTA_SLOT_SIZE));
     return sp_valid && pc_valid;
 }
 

@@ -12,7 +12,11 @@ typedef enum {
     OTA_FAULT_POWERLOSS_ON_BACKUP_ERASE,
     OTA_FAULT_POWERLOSS_ON_APPLY_ERASE,
     OTA_FAULT_POWERLOSS_ON_APPLY_WRITE_HALF,
-    OTA_FAULT_POWERLOSS_ON_ROLLBACK_ERASE
+    OTA_FAULT_POWERLOSS_ON_ROLLBACK_ERASE,
+    OTA_FAULT_POWERLOSS_ON_BACKUP_WRITE_HALF,
+    OTA_FAULT_POWERLOSS_ON_NVS_BACKUP_ERASE,
+    OTA_FAULT_POWERLOSS_ON_NVS_RESTORE_ERASE,
+    OTA_FAULT_POWERLOSS_ON_META_ERASE
 } ota_sim_fault_t;
 
 typedef struct {
@@ -25,6 +29,8 @@ typedef struct {
     ota_sim_fault_t fault;
     bool    fault_triggered;
     uint32_t apply_write_count;
+    uint32_t backup_write_count;
+    uint32_t write_fail_after; /* If > 0, fail write_flashword after this many calls in target region */
 } ota_sim_flash_t;
 
 void ota_sim_flash_init (ota_sim_flash_t *sim);
