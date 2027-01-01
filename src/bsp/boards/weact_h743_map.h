@@ -84,7 +84,7 @@
 #endif
 #define DIRECTION_OUTMODE           GPIO_SINGLE
 
-// Common stepper/servo drive enable output (5V tolerant FT, Row 4 Left Inner)
+// Common stepper/servo drive enable output (5V tolerant FT, Row 4 Right Inner)
 #define STEPPERS_ENABLE_PORT        GPIOE
 #define STEPPERS_ENABLE_PIN         6
 
