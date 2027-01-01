@@ -1091,6 +1091,7 @@ FLASHMEM void report_build_info (char *line, bool extended)
             strcat(buf, "SS,");
 
         strcat(buf, "SED,");
+        strcat(buf, "ROF,"); // 급속 오버라이드 미세 조정(CMD_OVERRIDE_RAPID_COARSE/FINE_*) 지원
 
         if(hal.driver_cap.rtc)
             strcat(buf, "RTC,");

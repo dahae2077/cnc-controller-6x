@@ -1,0 +1,153 @@
+{
+  "name": "07_rapid_override_fine",
+  "steps": [
+    {
+      "send": "\u0018",
+      "expect_any": [
+        "Grbl"
+      ]
+    },
+    {
+      "send": "$X",
+      "expect_any": [
+        "ok"
+      ]
+    },
+    {
+      "send": "$I+",
+      "expect_any": [
+        ",ROF"
+      ]
+    },
+    {
+      "send": "\u0097",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:100,25,100|",
+        "|Ov:100,25,100>"
+      ]
+    },
+    {
+      "send": "\u0097\u00b8\u00ba\u00ba",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:100,37,100|",
+        "|Ov:100,37,100>"
+      ]
+    },
+    {
+      "send": "\u0096\u00b8\u00b8\u00ba\u00ba\u00ba\u00ba\u00ba",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:100,75,100|",
+        "|Ov:100,75,100>"
+      ]
+    },
+    {
+      "send": "\u00bb",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:100,74,100|",
+        "|Ov:100,74,100>"
+      ]
+    },
+    {
+      "send": "\u0098",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:100,5,100|",
+        "|Ov:100,5,100>"
+      ]
+    },
+    {
+      "send": "\u00b9\u00bb\u00b9\u00ba",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:100,6,100|",
+        "|Ov:100,6,100>"
+      ]
+    },
+    {
+      "send": "\u0098\u00b9\u00b9",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:100,5,100|",
+        "|Ov:100,5,100>"
+      ]
+    },
+    {
+      "send": "\u0095\u00bb",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:100,99,100|",
+        "|Ov:100,99,100>"
+      ]
+    },
+    {
+      "send": "\u00b8\u00ba",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:100,100,100|",
+        "|Ov:100,100,100>"
+      ]
+    },
+    {
+      "send": "\u0093\u00b9",
+      "expect_any": [
+        ""
+      ]
+    },
+    {
+      "send": "?",
+      "expect_any": [
+        "|Ov:101,90,100|",
+        "|Ov:101,90,100>"
+      ]
+    }
+  ]
+}

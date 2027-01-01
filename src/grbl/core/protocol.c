@@ -715,7 +715,26 @@ bool protocol_exec_rt_system (void)
                 case CMD_OVERRIDE_RAPID_EXTRA_LOW:
                     new_r_override = RAPID_OVERRIDE_EXTRA_LOW;
                     break;
+
+                case CMD_OVERRIDE_RAPID_COARSE_PLUS:
+                    new_r_override += RAPID_OVERRIDE_COARSE_INCREMENT;
+                    break;
+
+                case CMD_OVERRIDE_RAPID_COARSE_MINUS:
+                    new_r_override -= min(new_r_override, RAPID_OVERRIDE_COARSE_INCREMENT);
+                    break;
+
+                case CMD_OVERRIDE_RAPID_FINE_PLUS:
+                    new_r_override += RAPID_OVERRIDE_FINE_INCREMENT;
+                    break;
+
+                case CMD_OVERRIDE_RAPID_FINE_MINUS:
+                    new_r_override -= min(new_r_override, RAPID_OVERRIDE_FINE_INCREMENT);
+                    break;
             }
+
+            // override_t는 부호가 없으므로 위에서 0 아래로 내려가지 않게 뺀다. 그렇지 않으면 최저에서 더 낮출 때 100%로 튄다.
+            new_r_override = constrain(new_r_override, RAPID_OVERRIDE_EXTRA_LOW, DEFAULT_RAPID_OVERRIDE);
 
             new_f_override = constrain(new_f_override, MIN_FEED_RATE_OVERRIDE, MAX_FEED_RATE_OVERRIDE);
 
@@ -1014,6 +1033,10 @@ ISR_CODE bool ISR_FUNC(protocol_enqueue_realtime_command)(uint8_t c)
         case CMD_OVERRIDE_RAPID_MEDIUM:
         case CMD_OVERRIDE_RAPID_LOW:
         case CMD_OVERRIDE_RAPID_EXTRA_LOW:
+        case CMD_OVERRIDE_RAPID_COARSE_PLUS:
+        case CMD_OVERRIDE_RAPID_COARSE_MINUS:
+        case CMD_OVERRIDE_RAPID_FINE_PLUS:
+        case CMD_OVERRIDE_RAPID_FINE_MINUS:
             drop = true;
             enqueue_feed_override(c);
             break;
