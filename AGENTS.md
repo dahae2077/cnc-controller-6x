@@ -4,7 +4,7 @@
 
 - **프로젝트 성격**: 산업용 6축 CNC 컨트롤러 펌웨어 (독자 개발 포크, public 저장소)
 - **원격 저장소**: `https://github.com/dahae2077/cnc-controller-6x.git` (**public**)
-- **연동 제어 프로그램**: `https://github.com/dahae2077/cnc-control-panel.git` (ioSender 기반)
+- **연동 조작반(콘솔)**: `https://github.com/dahae2077/cnc-control-panel.git` (ioSender 기반)
 
 ## 0. 최우선 원칙: 산업용 안전 (Fail-safe First)
 모든 기능 설계·수정·리팩터링 시 **안전(기계 파손 및 인명 사고 방지)을 1순위로 둔다.**

@@ -24,7 +24,7 @@
 
 grblHAL을 기반으로 출발했지만 업스트림과의 호환성 유지보다 **실사용에 필요한 비표준 확장 기능 추가**를 우선하며, 범용 멀티보드 지원이 아닌 **단일 사양(고정 핀맵, 모듈 구성 등)의 단일 컨트롤러 완성품**을 개발하는 것을 목표로 합니다.
 
-- **연동 제어 프로그램**: [dahae2077/cnc-control-panel](https://github.com/dahae2077/cnc-control-panel.git) (ioSender 기반)
+- **연동 조작반(콘솔)**: [dahae2077/cnc-control-panel](https://github.com/dahae2077/cnc-control-panel.git) (ioSender 기반)
 
 ## 주요 구성
 
@@ -53,11 +53,11 @@ grblHAL을 기반으로 출발했지만 업스트림과의 호환성 유지보�
 ## 비표준 기능 및 로드맵
 
 - [x] **Dual-bank Fail-safe OTA 및 부트로더**: 이더넷 기반 안전한 펌웨어 업데이트 및 자동 롤백 구조
-- [x] **UDP 자동 보드 탐색**: 제어 프로그램(`cnc-control-panel`) 연동용 네트워크 탐색 프로토콜
+- [x] **UDP 자동 보드 탐색**: 조작반(콘솔, `cnc-control-panel`) 연동용 네트워크 탐색 프로토콜
 - [ ] **6축 서보 Z상 고정밀 원점 복귀**: 타이머 입력 캡처(`TIM2/13/14`) 및 전용 인터럽트 기반 래치
 - [ ] **분리형 MPG RS-485 제어**: `UART7` 하드웨어 자동 방향 전환 기반 전용 프로토콜
 - [ ] **스핀들 VFD Modbus RTU 통합**: 단일 사양 기준 VFD 파라미터/상태 제어
-- [ ] **제어 프로그램 전용 확장 명령**: `cnc-control-panel` 맞춤형 상태 리포트 및 제어 기능
+- [ ] **조작반 전용 확장 명령**: `cnc-control-panel` 맞춤형 상태 리포트 및 제어 기능
 
 > 컨트롤러 완성품 사진은 하드웨어 조립 완료 후 추가 예정입니다.
 

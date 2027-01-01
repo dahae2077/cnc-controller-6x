@@ -38,7 +38,7 @@
 | **기본 통신 채널** | 주로 USB CDC 직결 | 이더넷(W5500) Telnet (`:8887`) + UDP 자동 탐색 (`:50000`) |
 | **안전 기본값** | 취미용 기준 일부 `Off` | 초기 알람 잠금·리미트 초기 확인·E-Stop 해제 제한 기본 활성 |
 | **펌웨어 업데이트** | 수동 플래시 | Dual-bank Fail-safe OTA 및 부트로더 자동 롤백 지원 |
-| **연동 제어 프로그램** | 범용 G-code Sender | [cnc-control-panel](https://github.com/dahae2077/cnc-control-panel) (ioSender 기반) |
+| **연동 조작반(콘솔)** | 범용 G-code Sender | [cnc-control-panel](https://github.com/dahae2077/cnc-control-panel) (ioSender 기반) |
 | **비표준 확장 방향** | 업스트림 호환 우선 | 실사용 중심 독자 확장 (6축 서보 Z상 원점, RS-485 MPG, VFD Modbus 등) |
 
 ---

@@ -6,7 +6,7 @@
 
 ## 2. 설계 원칙
 1. **실시간 안전 무영향**: 스텝/모션 ISR 내 문자열 포맷팅·플래시 쓰기 금지. 고정 크기 바이너리 링 버퍼에만 원자적으로 기록한다.
-2. **수집 동의 (Opt-in)**: 기본은 최소 안전 진단(리셋 사유, Fault 레지스터, 네트워크 카운터)만 유지한다. 상세 명령/G-code 로그 내보내기는 제어 프로그램(`cnc-control-panel`)에서 사용자 동의 후 수행한다.
+2. **수집 동의 (Opt-in)**: 기본은 최소 안전 진단(리셋 사유, Fault 레지스터, 네트워크 카운터)만 유지한다. 상세 명령/G-code 로그 내보내기는 조작반(콘솔, `cnc-control-panel`)에서 사용자 동의 후 수행한다.
 3. **안전 출력 우선**: Fault 핸들러는 반드시 `bsp_kill_outputs_isr()` 이후 최소 정보만 `.noinit`에 기록하고 `NVIC_SystemReset()`을 수행한다.
 4. **버전 정확성**: 진단 번들에는 펌웨어 버전·타깃 정보·부팅 카운터가 포함되며, 개발환경의 `.elf` 심볼과 1:1로 매칭한다.
 
@@ -33,7 +33,7 @@
 - **`$DIAG=CLR`**: 번들 수집 완료 후 카운터 및 링 버퍼를 초기화한다.
 
 ## 5. 개발환경 Replay 파이프라인
-1. 현장 제어 프로그램(`cnc-control-panel`)이 `$I`, `$$`, `$DIAG` 응답을 `diag_YYYYMMDD_HHMMSS.txt`로 저장한다.
+1. 현장 조작반(콘솔, `cnc-control-panel`)이 `$I`, `$$`, `$DIAG` 응답을 `diag_YYYYMMDD_HHMMSS.txt`로 저장한다.
 2. `tools/replay_diag.py`가 진단 파일을 파싱하여:
    - Fault 레지스터가 있으면 `arm-none-eabi-addr2line`으로 정확한 소스 파일/줄 번호를 해석한다.
    - `CMD` / 이벤트 시퀀스가 있으면 `simulator/tests/run_tests.py` 호환 JSON 시나리오로 변환한다.

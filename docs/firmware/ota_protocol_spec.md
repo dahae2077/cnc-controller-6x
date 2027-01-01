@@ -2,7 +2,7 @@
 
 <!-- spec-id: ota-protocol-v1 | canonical: cnc-controller-6x/docs/firmware/ota_protocol_spec.md -->
 
-`cnc-controller-6x` (STM32H743VIT6 펌웨어)와 `GrblPilot` (`cnc-control-panel` 제어기 앱) 사이의 **유일한 OTA 프로토콜 계약서**입니다.  
+`cnc-controller-6x` (STM32H743VIT6 제어기 펌웨어)와 `GrblPilot` (`cnc-control-panel` 조작반/콘솔) 사이의 **유일한 OTA 프로토콜 계약서**입니다.  
 두 저장소는 이 파일을 **동일한 내용(byte-for-byte)**으로 유지합니다.
 
 | 항목 | 값 |
@@ -26,10 +26,10 @@
 | `flashWriteAlign` | `32` bytes | STM32H7 Flashword 정렬, 마지막 블록은 `0xFF` 패딩 |
 | `maxChunkBytes` | `512` (기본 협상값) | 원시 바이너리 기준 (Base64 인코딩 전), `32`의 배수 |
 | `chunkRetries` | 최대 `5`회 | 동일 `seq` 재전송 허용 |
-| `chunkAckTimeoutMs` | `3000` | 제어기 대기 타임아웃 |
+| `chunkAckTimeoutMs` | `3000` | 조작반 대기 타임아웃 |
 | `trialBootMaxAttempts` | `3` | 초과 시 부트로더 자동 롤백 |
 | `trialBootWatchdogSec` | `8` | 부트로더가 활성하는 IWDG 타임아웃 |
-| `reconnectTimeoutSec` | `25` | `$OTA:APPLY` / `$OTA:ROLLBACK` 후 제어기 재연결 대기 |
+| `reconnectTimeoutSec` | `25` | `$OTA:APPLY` / `$OTA:ROLLBACK` 후 조작반 재연결 대기 |
 | `postBootStabilizeMs` | `2000` | 재연결 후 `$OTA:CONFIRM` 전 안정화 대기 |
 
 ---
@@ -59,7 +59,7 @@
 - 호환성 3단계 판정 기준:
   1. **`Compatible` (완전 호환)**: `BOARD`/`MCU` 일치 + `PROTO` 지원 범위 내 + 요구 `CAPS` 모두 존재 → 정상 동작.
   2. **`Degraded` (부분 호환)**: `BOARD`/`MCU` 일치 + `PROTO` 지원 범위 내 + 일부 선택 `CAPS` 누락(구형 펌웨어) → 기본 가공 허용, 미지원 기능은 버튼 위치에서 잠금(자물쇠) 및 원클릭 `[펌웨어 업데이트]` 안내.
-  3. **`Incompatible` (비호환)**: `BOARD`/`MCU` 불일치 또는 `PROTO`가 앱의 최소/최대 지원 범위 밖 → 모션/가공 전면 차단(유지보수 전용 모드), `[펌웨어 업데이트]` 또는 `[제어기 앱 업데이트]` 단일 버튼 안내.
+  3. **`Incompatible` (비호환)**: `BOARD`/`MCU` 불일치 또는 `PROTO`가 앱의 최소/최대 지원 범위 밖 → 모션/가공 전면 차단(유지보수 전용 모드), `[펌웨어 업데이트]` 또는 `[조작반 업데이트]` 단일 버튼 안내.
 
 ### 2.2 `$OTA:STATUS` 응답
 
@@ -86,7 +86,7 @@ ok
 | 코드 | 이름 | 의미 |
 | ---: | --- | --- |
 | `0` | `NONE` | 롤백 이력 없음 |
-| `1` | `MANUAL` | 제어기의 `$OTA:ROLLBACK` 요청 |
+| `1` | `MANUAL` | 조작반의 `$OTA:ROLLBACK` 요청 |
 | `2` | `BOOT_LIMIT` | `TRIAL_BOOT` 3회 초과 (크래시/워치독/미확정) |
 | `3` | `ACTIVE_CORRUPT` | 복사 중 정전 등으로 Active SHA-256 불일치 |
 | `4` | `STAGING_CORRUPT` | Staging SHA-256 검증 실패 |
@@ -206,5 +206,5 @@ ok
 1. **호환 변경 (Minor, 예: `1.0` → `1.1`)**: 새 선택 키/`CAPS` 플래그 추가 등 기존 파서를 깨지 않는 변경만 허용. `PROTO`/`OTA` 유지.
 2. **비호환 변경 (Major, 예: `1` → `2`)**: 명령/응답/스키마 변경 시 반드시 `PROTO` 또는 `OTA` 증가 + 양쪽 저장소 **동시 반영**.
 3. **변경 순서**: 항상 단일 원본(`cnc-controller-6x/docs/firmware/ota_protocol_spec.md`)을 먼저 수정한 뒤, `GrblPilot/agent/specs/ota_protocol_spec.md`로 그대로 복사하고 양쪽 `SHA-256`이 일치하는지 확인한다.
-4. **런타임 방어**: 제어기는 `$I+`의 `PROTO`/`OTA`/`CAPS`와 `manifest.json`의 `minOtaProtocolVersion`/`minAppVersion`을 비교해 불일치 시 3단계(`Compatible`/`Degraded`/`Incompatible`)로 즉시 분류한다.
+4. **런타임 방어**: 조작반은 `$I+`의 `PROTO`/`OTA`/`CAPS`와 `manifest.json`의 `minOtaProtocolVersion`/`minAppVersion`을 비교해 불일치 시 3단계(`Compatible`/`Degraded`/`Incompatible`)로 즉시 분류한다.
 5. **자동 감지**: 양쪽 단위 테스트(`ctest` / `xUnit`)는 6절의 골든 벡터와 `$I+`/`$OTA:STATUS` 파싱 계약을 검증하며, 검증 스크립트가 두 저장소 명세서의 `SHA-256` 일치를 확인한다.

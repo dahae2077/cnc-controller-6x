@@ -1,7 +1,7 @@
 # STM32H743 (`cnc-controller-6x`) 펌웨어 OTA 업데이트 설계서 (Fail-Safe)
 
 > 대상 저장소: `cnc-controller-6x` (`GrblHAL Board Project`, `https://github.com/dahae2077/cnc-controller-6x.git`)  
-> 연계 문서(제어기 측): [`firmware-update-design.md`](file:///C:/Work/%5BCNC_Project%5D/GrblHAL%20Pilot/docs/firmware-update-design.md)  
+> 연계 문서(조작반/콘솔 측): [`firmware-update-design.md`](file:///C:/Work/%5BCNC_Project%5D/GrblHAL%20Pilot/docs/firmware-update-design.md)  
 > 작성일: 2026-12-29
 
 ---
@@ -199,7 +199,7 @@ typedef struct __attribute__((aligned(32))) {
 
 실시간 명령(`0x18`, `?`, `!`, `~`) 충돌 방지를 위해 **ASCII + Base64 라인 기반** 프로토콜을 사용한다.
 
-| 명령 (제어기 → 펌웨어) | 응답 | 동작 |
+| 명령 (조작반 → 펌웨어) | 응답 | 동작 |
 |------------------------|------|------|
 | `$OTA:STATUS` | `[OTA:...]` + `ok` | 현재 상태·백업 슬롯·롤백 사유 |
 | `$OTA:NVS_DUMP` | `[NVS:DATA ...]` + `ok` | (선택) Primary NVS 128 KB 중 사용 영역을 Base64+CRC32로 PC에 덤프 |
@@ -234,7 +234,7 @@ static inline bool ota_is_staging_addr_valid(uint32_t addr, uint32_t len)
 
 1. 클럭/GPIO/타이머/W5500 이더넷/NVS CRC 점검 통과 후 메인 루프 진입.
 2. `TRIAL_BOOT` 상태에서는 **모션·스핀들 명령을 잠그고** 조회/`$OTA:*` 명령만 허용(미검증 펌웨어에 의한 오동작 방지).
-3. 제어기가 `$OTA:CONFIRM`을 보내기 전 통신이 끊기거나 이상이 생기면, **IWDG(8초) 리셋 → 부트 카운터 초과 → 자동 롤백**으로 수렴한다.
+3. 조작반이 `$OTA:CONFIRM`을 보내기 전 통신이 끊기거나 이상이 생기면, **IWDG(8초) 리셋 → 부트 카운터 초과 → 자동 롤백**으로 수렴한다.
 
 ---
 
@@ -283,5 +283,5 @@ static inline bool ota_is_staging_addr_valid(uint32_t addr, uint32_t len)
 ## 11. 미결 결정 사항
 
 - `firmware.bin`(현재 281 KB)이 향후 512 KB를 넘을 가능성에 대비해 외부 SPI Flash(`spiflash.c`) 활용 여부
-- `$OTA:NVS_DUMP` 1차 포함 여부 (텍스트 `$$`/`$#`/`$N` 백업은 제어기 측에서 1차 필수)
+- `$OTA:NVS_DUMP` 1차 포함 여부 (텍스트 `$$`/`$#`/`$N` 백업은 조작반 측에서 1차 필수)
 - `TRIAL_BOOT` 중 모션 완전 잠금 정책 최종 확인
