@@ -123,8 +123,14 @@ void blackbox_stm32_report(void)
     blackbox_set_uptime(g_bb, up);
     blackbox_reset_flags_to_str(g_bb->last_reset_flags, rst_str, sizeof(rst_str));
 
+#if defined(FLASH_OPTSR_BOR_LEV_Msk) && defined(FLASH_OPTSR_BOR_LEV_Pos)
+    unsigned bor_lev = (unsigned)((FLASH->OPTSR_CUR & FLASH_OPTSR_BOR_LEV_Msk) >> FLASH_OPTSR_BOR_LEV_Pos);
+#else
+    unsigned bor_lev = 0U;
+#endif
+
     snprintf(line, sizeof(line),
-             "[DIAG:VER=%u|UP=%lu|BOOT=%lu|RST=%s|RAW=0x%08lX|IWDG=%lu|FAULT=%lu|PREV_UP=%lu]" ASCII_EOL,
+             "[DIAG:VER=%u|UP=%lu|BOOT=%lu|RST=%s|RAW=0x%08lX|IWDG=%lu|FAULT=%lu|PREV_UP=%lu|BOR=%u]" ASCII_EOL,
              (unsigned)g_bb->version,
              (unsigned long)up,
              (unsigned long)g_bb->boot_count,
@@ -132,7 +138,8 @@ void blackbox_stm32_report(void)
              (unsigned long)g_bb->raw_reset_reg,
              (unsigned long)g_bb->iwdg_reset_count,
              (unsigned long)g_bb->fault_count,
-             (unsigned long)g_bb->prev_uptime_ms);
+             (unsigned long)g_bb->prev_uptime_ms,
+             bor_lev);
     hal.stream.write(line);
 
     if(g_bb->fault.valid) {
