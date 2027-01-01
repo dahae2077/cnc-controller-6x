@@ -99,6 +99,8 @@ PROGMEM static const sessiondata_t defaultSettings =
 static on_network_event_ptr on_network_event;
 static tcp_server_t telnet_server;
 static sessiondata_t streamSession;
+static uint_fast16_t tx_pending_len = 0;
+static uint8_t tx_pending_buf[TX_BUFFER_SIZE];
 static SemaphoreHandle_t rx_mux;
 static enqueue_realtime_command_ptr enqueue_realtime_command = protocol_enqueue_realtime_command;
 
@@ -247,6 +249,7 @@ FLASHMEM static void streamClose (sessiondata_t *session)
 {
     streamRxFlush();
     streamTxFlush();
+    tx_pending_len = 0;
 
     // Switch I/O stream back to default
     if(session->stream) {
@@ -438,16 +441,14 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
         return ERR_CONN; // Busy, refuse connection
 
     if(telnet_server.link_lost) {
-        // Link was previously lost, abort current connection
-
-        if(session->pcb)
-            tcp_abort(session->pcb);
-
-        telnet_state_free(session);
-
+        // Clear stale link-lost flag if the previous session was already cleaned up.
         telnet_server.link_lost = false;
-
-        return ERR_ABRT;
+        if(session->pcb) {
+            tcp_abort(session->pcb);
+            session->pcb = NULL;
+            telnet_state_free(session);
+            return ERR_ABRT;
+        }
     }
 
     streamClose(session);
@@ -481,20 +482,10 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
 
 FLASHMEM void telnet_stream_handler (sessiondata_t *session)
 {
-    static uint_fast16_t tx_len = 0;
-    static uint8_t txbuf[TX_BUFFER_SIZE];
-
     uint_fast16_t len;
 
     if(session->pcb == NULL)
         return;
-
-#if LWIP_TCP_KEEPALIVE
-    if(session->pcb->keep_cnt == session->pcb->keep_cnt_sent) {
-        telnet_close_conn(session, session->pcb);
-        return;
-    }
-#endif
 
 #if TELNETD_JOG_RX_TIMEOUT_MS
     // Safety dead-man watchdog: cancel active jog if no RX activity (heartbeat/? poll/command) arrives
@@ -545,33 +536,33 @@ FLASHMEM void telnet_stream_handler (sessiondata_t *session)
 
     // 2. Process output stream
 
-    if(tx_len == 0 && (len = streamTxCount())) {
+    if(tx_pending_len == 0 && (len = streamTxCount())) {
 
         int16_t c;
 
         while(len) {
             if((c = (uint8_t)streamTxGetC()) == SERIAL_NO_DATA)
                 break;
-            txbuf[tx_len++] = (uint8_t)c;
+            tx_pending_buf[tx_pending_len++] = (uint8_t)c;
             len--;
         }
     }
 
-    if(tx_len) {
+    if(tx_pending_len) {
 
         err_t err;
 
-        len = tx_len;
+        len = tx_pending_len;
 
         do {
-            if((err = tcp_write(session->pcb, txbuf, (u16_t)len, TCP_WRITE_FLAG_COPY)) == ERR_MEM)
+            if((err = tcp_write(session->pcb, tx_pending_buf, (u16_t)len, TCP_WRITE_FLAG_COPY)) == ERR_MEM)
                 len = tcp_sndqueuelen(session->pcb) >= TCP_SND_QUEUELEN ? 1 : len / 2;
         } while(err == ERR_MEM && len > 1);
 
         if(err == ERR_OK) {
-            if(tx_len != len)
-                memmove(txbuf, &txbuf[len], tx_len - len);
-            tx_len -= len;
+            if(tx_pending_len != len)
+                memmove(tx_pending_buf, &tx_pending_buf[len], tx_pending_len - len);
+            tx_pending_len -= len;
             tcp_output(session->pcb);
             session->lastSendTime = xTaskGetTickCount();
         }

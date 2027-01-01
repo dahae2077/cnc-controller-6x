@@ -48,11 +48,11 @@
 #ifndef MEM_SIZE
 #define MEM_SIZE (16*1024)
 #endif
-#ifndef MEM_NUM_PBUF
-#define MEM_NUM_PBUF 24
+#ifndef MEMP_NUM_PBUF
+#define MEMP_NUM_PBUF 24
 #endif
-#ifndef MEM_NUM_TCP_PCB
-#define MEM_NUM_TCP_PCB 8
+#ifndef MEMP_NUM_TCP_PCB
+#define MEMP_NUM_TCP_PCB 8
 #endif
 #ifndef PBUF_POOL_SIZE
 #define PBUF_POOL_SIZE 24
@@ -71,13 +71,13 @@
 #define LWIP_TCP_KEEPALIVE 1
 #endif
 #ifndef TCP_KEEPIDLE_DEFAULT
-#define TCP_KEEPIDLE_DEFAULT 1500U   /* 1.5s idle before first keepalive probe */
+#define TCP_KEEPIDLE_DEFAULT 5000U   /* 5s idle before first keepalive probe */
 #endif
 #ifndef TCP_KEEPINTVL_DEFAULT
-#define TCP_KEEPINTVL_DEFAULT 500U   /* 0.5s between probes */
+#define TCP_KEEPINTVL_DEFAULT 1000U  /* 1s between probes */
 #endif
 #ifndef TCP_KEEPCNT_DEFAULT
-#define TCP_KEEPCNT_DEFAULT 3U       /* 3 missed probes (~3s total) -> close */
+#define TCP_KEEPCNT_DEFAULT 3U       /* 3 missed probes (~8s total) -> RST & close */
 #endif
 #ifndef TCP_MSS
 #define TCP_MSS (1500 /*mtu*/ - 20 /*iphdr*/ - 20 /*tcphhr*/)
