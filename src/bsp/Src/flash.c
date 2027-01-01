@@ -53,6 +53,9 @@ bool memcpy_to_flash (uint8_t *source)
 	//
 	// Note that devices may have either one or two banks of flash memory, depending on flash size.
 
+    if (hal.nvs.size > (128UL * 1024UL))
+        return false;
+
     if (!memcmp(source, &_EEPROM_Emul_Start, hal.nvs.size))
         return true;
 
@@ -75,7 +78,7 @@ bool memcpy_to_flash (uint8_t *source)
         uint32_t error;
         status = HAL_FLASHEx_Erase(&erase, &error);
 
-        uint8_t buffer[FLASH_WRITE_SIZE];
+        uint8_t buffer[FLASH_WRITE_SIZE] __ALIGNED(32);
         uint8_t *data = source;
         uint32_t address = (uint32_t)&_EEPROM_Emul_Start, remaining = (uint32_t)hal.nvs.size;
 
@@ -92,6 +95,13 @@ bool memcpy_to_flash (uint8_t *source)
         }
 
         HAL_FLASH_Lock();
+
+#if defined(__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+        if (status == HAL_OK && (SCB->CCR & SCB_CCR_DC_Msk)) {
+            uint32_t inv_size = (hal.nvs.size + 31UL) & ~31UL;
+            SCB_InvalidateDCache_by_Addr((uint32_t *)&_EEPROM_Emul_Start, (int32_t)inv_size);
+        }
+#endif
     }
 
     return status == HAL_OK;

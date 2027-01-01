@@ -603,18 +603,24 @@ FLASHMEM status_code_t limits_go_home (axes_signals_t cycle)
 
     if(auto_squared.mask) {
 
-        if(!hal.stepper.disable_motors)
+        if(!hal.stepper.disable_motors) {
+            hal.limits.enable(settings.limits.flags.hard_enabled, (axes_signals_t){0});
             return Status_IllegalHomingConfiguration; // Bad driver! - should not happen.
+        }
 
         auto_square.x = On;
         while(!(auto_squared.mask & auto_square.mask))
             auto_square.mask <<= 1;
 
-        if(auto_squared.mask != auto_square.mask)
+        if(auto_squared.mask != auto_square.mask) {
+            hal.limits.enable(settings.limits.flags.hard_enabled, (axes_signals_t){0});
             return Status_IllegalHomingConfiguration; // Attempt at squaring more than one auto squared axis at the same time.
+        }
 
-        if((auto_squared.mask & homing_signals_select(hal.homing.get_state(), (axes_signals_t){0}, SquaringMode_Both).mask) && !limits_pull_off(auto_square, &homing_pulloff, HOMING_AXIS_LOCATE_SCALAR))
+        if((auto_squared.mask & homing_signals_select(hal.homing.get_state(), (axes_signals_t){0}, SquaringMode_Both).mask) && !limits_pull_off(auto_square, &homing_pulloff, HOMING_AXIS_LOCATE_SCALAR)) {
+            hal.limits.enable(settings.limits.flags.hard_enabled, (axes_signals_t){0});
             return Status_LimitsEngaged; // Auto squaring with limit switch asserted is not allowed.
+        }
 
         hal.stepper.disable_motors((axes_signals_t){0}, SquaringMode_Both);
     }

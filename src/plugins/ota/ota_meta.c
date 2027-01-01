@@ -82,7 +82,7 @@ bool ota_meta_load (const ota_flash_hal_t *hal, ota_meta_t *out_meta, uint32_t *
         if (is_erased_slot((const uint8_t *)&rec, sizeof(rec)))
             continue;
         if (ota_meta_verify(&rec)) {
-            if (!found || rec.seq >= best_seq) {
+            if (!found || (int32_t)(rec.seq - best_seq) >= 0) {
                 found = true;
                 best_seq = rec.seq;
                 best_idx = i;

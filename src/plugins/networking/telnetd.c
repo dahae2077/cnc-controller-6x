@@ -69,6 +69,16 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define TELNETD_APP_RX_TIMEOUT_MS 0U
 #endif
 
+/* Optional IPv4 CIDR allowlist (host byte order, disabled when MASK == 0).
+   Example: TELNETD_ALLOW_IP=0xC0A80100U (192.168.1.0), TELNETD_ALLOW_MASK=0xFFFFFF00U (/24) */
+#ifndef TELNETD_ALLOW_IP
+#define TELNETD_ALLOW_IP 0U
+#endif
+
+#ifndef TELNETD_ALLOW_MASK
+#define TELNETD_ALLOW_MASK 0U
+#endif
+
 typedef struct {
     struct pbuf *p;
     struct pbuf *q;
@@ -494,6 +504,17 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
 
     if((err != ERR_OK) || (pcb == NULL))
         return ERR_VAL;
+
+#if TELNETD_ALLOW_MASK != 0U
+    {
+        uint32_t remote_ip = lwip_ntohl(ip_2_ip4(&pcb->remote_ip)->addr);
+        if((remote_ip & TELNETD_ALLOW_MASK) != (TELNETD_ALLOW_IP & TELNETD_ALLOW_MASK)) {
+            blackbox_event(BB_EVT_TELNET_REJECT, 2, remote_ip);
+            tcp_abort(pcb);
+            return ERR_ABRT;
+        }
+    }
+#endif
 
     sessiondata_t *session = arg;
 

@@ -153,6 +153,8 @@ static void spindleSetSpeed (spindle_ptrs_t *spindle, uint_fast16_t pwm_value)
             spindle_off(spindle);
             if(spindle->context.pwm->flags.laser_off_overdrive)
                 *spindle_timer.ccr = spindle->context.pwm->pwm_overdrive;
+            else
+                pwm_off(spindle);
         } else
             pwm_off(spindle);
 
@@ -180,9 +182,10 @@ static void spindleSetStateVariable (spindle_ptrs_t *spindle, spindle_state_t st
         pwm_off(spindle);
     } else {
         spindle_dir(spindle, state.ccw);
-        if(rpm == 0.0f && spindle->context.pwm->flags.rpm_controlled)
+        if(rpm == 0.0f && spindle->context.pwm->flags.rpm_controlled) {
             spindle_off(spindle);
-        else {
+            pwm_off(spindle);
+        } else {
             spindle_on(spindle);
             spindleSetSpeed(spindle, spindle->context.pwm->compute_value(spindle->context.pwm, rpm, false));
         }

@@ -166,14 +166,14 @@ static int xSPI_WaitForStatus(uint32_t Match, uint32_t Mask, uint32_t Timeout)
         // read SR1 status register
         xSPI_ReadBytes(CMD(RDSR1), 0, &sr1, 1);
 
-        // exit if timeout exceeded
-        if ((Timeout > 0) && (HAL_GetTick() > start_time + Timeout)) {
+        // exit if timeout exceeded (rollover-safe)
+        if ((Timeout > 0) && ((uint32_t)(HAL_GetTick() - start_time) >= Timeout)) {
             return SPIFLASH_ERROR;
         }
 
-        // wait 10ms between subsequent read attempts
+        // wait 10ms between subsequent read attempts (rollover-safe)
         if (!startup) {
-            while (HAL_GetTick() < prev_time + 10);
+            while ((uint32_t)(HAL_GetTick() - prev_time) < 10U);
             prev_time = HAL_GetTick();
         }
         startup = false;

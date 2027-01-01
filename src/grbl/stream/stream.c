@@ -884,6 +884,8 @@ FLASHMEM bool stream_mpg_enable (bool on)
             hal.stream.reset_read_buffer = mpg.stream.reset_read_buffer;
         }
     } else if(org_stream.type != StreamType_Undefined) {
+        if(state_get() & STATE_JOG)
+            protocol_cancel_jog();
         memcpy(&hal.stream, &org_stream, offsetof(io_stream_t, report));
         org_stream.type = StreamType_Undefined;
         mpg.stream.report.override_counter = mpg.stream.report.wco_counter = 0;
