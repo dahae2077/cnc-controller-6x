@@ -13,6 +13,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_compile_definitions(F_CPU=16000000)
+# Console UI testing defaults (simulator target only; does not affect real MCU firmware builds).
+add_compile_definitions(N_AXIS=6 DEFAULT_SPINDLE_RPM_MAX=24000.0f)
 #add_compile_definitions(SQUARING_ENABLED=1)
 
 # Capture the effective build-time flags for the -v/--version output.
