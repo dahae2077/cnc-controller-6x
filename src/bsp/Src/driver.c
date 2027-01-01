@@ -1084,6 +1084,9 @@ ISR_CODE void bsp_kill_outputs_isr (void)
 #if defined(AUXOUTPUT3_PORT) && defined(AUXOUTPUT3_PIN)
     DIGITAL_OUT(AUXOUTPUT3_PORT, (1U << AUXOUTPUT3_PIN), 0);
 #endif
+#if defined(STEPPERS_ENABLE_PORT) && defined(STEPPERS_ENABLE_BIT)
+    DIGITAL_OUT(STEPPERS_ENABLE_PORT, STEPPERS_ENABLE_BIT, settings.steppers.enable_invert.x);
+#endif
 }
 
 static on_execute_realtime_ptr driver_on_execute_realtime_next = NULL;

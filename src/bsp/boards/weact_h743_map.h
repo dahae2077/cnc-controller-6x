@@ -84,6 +84,10 @@
 #endif
 #define DIRECTION_OUTMODE           GPIO_SINGLE
 
+// Common stepper/servo drive enable output (5V tolerant FT, Row 4 Left Inner)
+#define STEPPERS_ENABLE_PORT        GPIOE
+#define STEPPERS_ENABLE_PIN         6
+
 // Homing / hard limit switch input pins (5V tolerant FT, PC817 Active-LOW, unique EXTI lines 14,13,12,11,9,8)
 #define X_LIMIT_PORT                GPIOB
 #define X_LIMIT_PIN                 14  // EXTI14 (Row 21 Left Inner)
