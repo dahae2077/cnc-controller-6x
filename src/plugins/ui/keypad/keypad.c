@@ -282,6 +282,10 @@ FLASHMEM static void keypad_process_keypress (void *data)
             case CMD_OVERRIDE_RAPID_MEDIUM:
             case CMD_OVERRIDE_RAPID_LOW:
             case CMD_OVERRIDE_RAPID_EXTRA_LOW:
+            case CMD_OVERRIDE_RAPID_COARSE_PLUS:
+            case CMD_OVERRIDE_RAPID_COARSE_MINUS:
+            case CMD_OVERRIDE_RAPID_FINE_PLUS:
+            case CMD_OVERRIDE_RAPID_FINE_MINUS:
                 enqueue_feed_override(keycode);
                 break;
 

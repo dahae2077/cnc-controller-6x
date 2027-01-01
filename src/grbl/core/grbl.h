@@ -159,6 +159,11 @@
 #define CMD_MACRO_5                         0xB5 // (181)
 #define CMD_MACRO_6                         0xB6 // (182)
 #define CMD_MACRO_7                         0xB7 // (183)
+// 비표준 확장: 급속(G0) 오버라이드 미세 조정. 지원 여부는 $I의 NEWOPT에 ROF로 표시한다.
+#define CMD_OVERRIDE_RAPID_COARSE_PLUS      0xB8 // (184)
+#define CMD_OVERRIDE_RAPID_COARSE_MINUS     0xB9 // (185)
+#define CMD_OVERRIDE_RAPID_FINE_PLUS        0xBA // (186)
+#define CMD_OVERRIDE_RAPID_FINE_MINUS       0xBB // (187)
 
 // System motion line numbers must be zero.
 #define JOG_LINE_NUMBER 0
@@ -205,6 +210,8 @@
 #define RAPID_OVERRIDE_MEDIUM              50 // Percent of rapid (1-99). Usually 50%.
 #define RAPID_OVERRIDE_LOW                 25 // Percent of rapid (1-99). Usually 25%.
 #define RAPID_OVERRIDE_EXTRA_LOW            5 // Percent of rapid (1-99). Usually 5%.
+#define RAPID_OVERRIDE_COARSE_INCREMENT    10 // (1-99). Usually 10%.
+#define RAPID_OVERRIDE_FINE_INCREMENT       1 // (1-99). Usually 1%.
 
 #define DEFAULT_SPINDLE_RPM_OVERRIDE      100 // 100%. Don't change this value.
 #ifndef MAX_SPINDLE_RPM_OVERRIDE

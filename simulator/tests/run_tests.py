@@ -49,6 +49,10 @@ def send_line(sock: socket.socket, cmd: str, timeout: float = 2.0) -> list[str]:
         stop = ("Grbl",) if cmd == "\x18" else ()
         return _read_until(sock, timeout=0.35, stop_tokens=("<",) + stop)
 
+    if cmd and all(0x80 <= ord(c) <= 0xBF for c in cmd):  # 실시간 명령 (응답 없음)
+        sock.sendall(cmd.encode("latin-1"))
+        return _read_until(sock, timeout=0.15, stop_tokens=())
+
     sock.sendall((cmd + "\n").encode("ascii"))
     return _read_until(sock, timeout=timeout, stop_tokens=("ok", "error:", "ALARM:"))
 
