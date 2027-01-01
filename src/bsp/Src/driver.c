@@ -2422,10 +2422,14 @@ static bool driver_setup (settings_t *settings)
                                       (outputpin[i].group == PinGroup_SPICS) ||
                                       (outputpin[i].group == PinGroup_MotorChipSelect) ||
                                       (outputpin[i].group == PinGroup_MotorUART);
+            bool use_pullup = is_active_low_ctrl ||
+                              (outputpin[i].group == PinGroup_AuxOutput) ||
+                              (outputpin[i].group == PinGroup_StepperStep) ||
+                              (outputpin[i].group == PinGroup_StepperDir);
 
             GPIO_Init.Pin = outputpin[i].bit = 1 << outputpin[i].pin;
             GPIO_Init.Mode = outputpin[i].mode.open_drain ? GPIO_MODE_OUTPUT_OD : GPIO_MODE_OUTPUT_PP;
-            GPIO_Init.Pull = is_active_low_ctrl ? GPIO_PULLUP : GPIO_NOPULL;
+            GPIO_Init.Pull = use_pullup ? GPIO_PULLUP : GPIO_NOPULL;
 
             if(is_active_low_ctrl || outputpin[i].group == PinGroup_StepperEnable)
                 outputpin[i].port->ODR |= outputpin[i].bit;
