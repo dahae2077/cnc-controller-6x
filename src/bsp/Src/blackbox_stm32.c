@@ -1,0 +1,200 @@
+/*
+  blackbox_stm32.c - STM32H743 blackbox preservation & $DIAG command handler
+*/
+
+#include "main.h"
+#include "driver.h"
+#include "blackbox_stm32.h"
+#include "state_machine.h"
+#include "gcode.h"
+#include "protocol.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/* Reserved in DTCMRAM (NOLOAD) after _bootflag at 0x20000000. Preserved across SW/IWDG/Fault resets. */
+#define BLACKBOX_DTCM_ADDR 0x20000100UL
+_Static_assert(sizeof(blackbox_data_t) <= 4096U, "blackbox_data_t exceeds reserved 4KB DTCM slot");
+
+static blackbox_data_t *const g_bb = (blackbox_data_t *)BLACKBOX_DTCM_ADDR;
+static bool bb_initialized = false;
+
+static uint32_t read_stm32_reset_flags(uint32_t *raw_out)
+{
+    uint32_t rsr = RCC->RSR;
+    uint32_t flags = 0;
+
+    if(raw_out)
+        *raw_out = rsr;
+
+#ifdef RCC_RSR_IWDG1RSTF
+    if(rsr & RCC_RSR_IWDG1RSTF) flags |= BB_RST_IWDG;
+#endif
+#ifdef RCC_RSR_WWDG1RSTF
+    if(rsr & RCC_RSR_WWDG1RSTF) flags |= BB_RST_WWDG;
+#endif
+#ifdef RCC_RSR_SFTRSTF
+    if(rsr & RCC_RSR_SFTRSTF)   flags |= BB_RST_SW;
+#endif
+#ifdef RCC_RSR_PINRSTF
+    if(rsr & RCC_RSR_PINRSTF)   flags |= BB_RST_PIN;
+#endif
+#ifdef RCC_RSR_BORRSTF
+    if(rsr & RCC_RSR_BORRSTF)   flags |= BB_RST_BOR;
+#endif
+#ifdef RCC_RSR_PORRSTF
+    if(rsr & RCC_RSR_PORRSTF)   flags |= BB_RST_POR;
+#endif
+#ifdef RCC_RSR_LPWR1RSTF
+    if(rsr & RCC_RSR_LPWR1RSTF) flags |= BB_RST_LPWR;
+#endif
+
+    if(flags == 0)
+        flags = BB_RST_UNKNOWN;
+
+    /* Clear reset flags for next boot */
+    RCC->RSR |= RCC_RSR_RMVF;
+
+    return flags;
+}
+
+blackbox_data_t *blackbox_get(void)
+{
+    return bb_initialized ? g_bb : NULL;
+}
+
+void blackbox_event(bb_event_type_t type, int16_t code, uint32_t arg)
+{
+    if(bb_initialized)
+        blackbox_log_event(g_bb, HAL_GetTick(), type, code, arg);
+}
+
+void blackbox_cmd(const char *line)
+{
+    if(bb_initialized && line)
+        blackbox_log_cmd(g_bb, line);
+}
+
+void blackbox_stm32_init(void)
+{
+    uint32_t raw = 0;
+    uint32_t flags = read_stm32_reset_flags(&raw);
+    blackbox_init(g_bb, flags, raw);
+    bb_initialized = true;
+}
+
+void blackbox_stm32_capture_fault(bb_fault_type_t type, const uint32_t *frame)
+{
+    uint32_t pc = 0, lr = 0, psr = 0;
+    if(frame) {
+        lr  = frame[5];
+        pc  = frame[6];
+        psr = frame[7];
+    }
+    blackbox_record_fault(g_bb, type, HAL_GetTick(), pc, lr, psr,
+                          SCB->CFSR, SCB->HFSR, SCB->BFAR, SCB->MMFAR);
+}
+
+void blackbox_stm32_report(void)
+{
+    char line[192];
+    char rst_str[40];
+    uint32_t up = HAL_GetTick();
+
+    blackbox_set_uptime(g_bb, up);
+    blackbox_reset_flags_to_str(g_bb->last_reset_flags, rst_str, sizeof(rst_str));
+
+    snprintf(line, sizeof(line),
+             "[DIAG:VER=%u|UP=%lu|BOOT=%lu|RST=%s|RAW=0x%08lX|IWDG=%lu|FAULT=%lu|PREV_UP=%lu]" ASCII_EOL,
+             (unsigned)g_bb->version,
+             (unsigned long)up,
+             (unsigned long)g_bb->boot_count,
+             rst_str,
+             (unsigned long)g_bb->raw_reset_reg,
+             (unsigned long)g_bb->iwdg_reset_count,
+             (unsigned long)g_bb->fault_count,
+             (unsigned long)g_bb->prev_uptime_ms);
+    hal.stream.write(line);
+
+    if(g_bb->fault.valid) {
+        snprintf(line, sizeof(line),
+                 "[DIAG:FAULT=type:%u,up:%lu,pc:0x%08lX,lr:0x%08lX,psr:0x%08lX,cfsr:0x%08lX,hfsr:0x%08lX,bfar:0x%08lX,mmfar:0x%08lX]" ASCII_EOL,
+                 (unsigned)g_bb->fault.fault_type,
+                 (unsigned long)g_bb->fault.uptime_ms,
+                 (unsigned long)g_bb->fault.pc,
+                 (unsigned long)g_bb->fault.lr,
+                 (unsigned long)g_bb->fault.psr,
+                 (unsigned long)g_bb->fault.cfsr,
+                 (unsigned long)g_bb->fault.hfsr,
+                 (unsigned long)g_bb->fault.bfar,
+                 (unsigned long)g_bb->fault.mmfar);
+    } else {
+        strcpy(line, "[DIAG:FAULT=none]" ASCII_EOL);
+    }
+    hal.stream.write(line);
+
+    snprintf(line, sizeof(line),
+             "[DIAG:STATE=state:%u,err:%u,alarm:%u,evt:%u,cmd:%u]" ASCII_EOL,
+             (unsigned)state_get(),
+             (unsigned)gc_state.last_error,
+             (unsigned)sys.alarm,
+             (unsigned)g_bb->evt_count,
+             (unsigned)g_bb->cmd_count);
+    hal.stream.write(line);
+
+    /* Events oldest -> newest */
+    if(g_bb->evt_count > 0) {
+        uint16_t start = (g_bb->evt_count == BLACKBOX_EVENT_CAP) ? g_bb->evt_head : 0U;
+        for(uint16_t i = 0; i < g_bb->evt_count; i++) {
+            const bb_event_t *e = &g_bb->events[(start + i) % BLACKBOX_EVENT_CAP];
+            snprintf(line, sizeof(line),
+                     "[DIAG:EVT=%lu,%s,%d,0x%lX]" ASCII_EOL,
+                     (unsigned long)e->uptime_ms,
+                     blackbox_event_name(e->type),
+                     (int)e->code,
+                     (unsigned long)e->arg);
+            hal.stream.write(line);
+        }
+    }
+
+    /* Recent commands oldest -> newest */
+    if(g_bb->cmd_count > 0) {
+        uint16_t start = (g_bb->cmd_count == BLACKBOX_CMD_CAP) ? g_bb->cmd_head : 0U;
+        for(uint16_t i = 0; i < g_bb->cmd_count; i++) {
+            const char *c = g_bb->cmds[(start + i) % BLACKBOX_CMD_CAP];
+            snprintf(line, sizeof(line), "[DIAG:CMD=%s]" ASCII_EOL, c);
+            hal.stream.write(line);
+        }
+    }
+}
+
+static status_code_t diag_execute(sys_state_t state, char *args)
+{
+    (void)state;
+
+    if(!args || *args == '\0') {
+        blackbox_stm32_report();
+        return Status_OK;
+    }
+    if(strcmp(args, "CLR") == 0 || strcmp(args, "clr") == 0) {
+        blackbox_clear(g_bb);
+        blackbox_log_event(g_bb, HAL_GetTick(), BB_EVT_BOOT, 0, 0);
+        return Status_OK;
+    }
+
+    return Status_InvalidStatement;
+}
+
+static const sys_command_t diag_command_list[] = {
+    { "DIAG", diag_execute, { .allow_blocking = On, .noargs = Off }, { .str = " - output blackbox diagnostic snapshot (=CLR to clear)" } }
+};
+
+static sys_commands_t diag_commands = {
+    .n_commands = sizeof(diag_command_list) / sizeof(sys_command_t),
+    .commands = diag_command_list
+};
+
+void blackbox_stm32_register_commands(void)
+{
+    system_register_commands(&diag_commands);
+}

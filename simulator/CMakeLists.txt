@@ -147,6 +147,13 @@ add_executable(unit_tests
 target_link_libraries(unit_tests PRIVATE grbl m)
 add_test(NAME unit_tests COMMAND unit_tests)
 
+add_executable(test_blackbox
+    tests/unit/test_blackbox.c
+    "${GRBL_CORE_DIR}/utils/blackbox.c"
+)
+target_include_directories(test_blackbox PRIVATE "${GRBL_CORE_DIR}/utils")
+add_test(NAME test_blackbox COMMAND test_blackbox)
+
 add_executable(test_ota
     tests/unit/test_ota.c
     src/ota_sim_flash.c

@@ -34,6 +34,7 @@
 #include "protocol.h"
 #include "machine_limits.h"
 #include "modbus.h"
+#include "blackbox.h"
 
 #ifndef RT_QUEUE_SIZE
 #define RT_QUEUE_SIZE 16 // must be a power of 2
@@ -252,6 +253,9 @@ bool protocol_main_loop (void)
                 if(*line.data == CMD_PROGRAM_DEMARCATION && line.data[1] == '\0')
                     line.flags.is_demarcate_command = On;
 
+                if(*line.data != '\0' && strncmp(line.data, "$DIAG", 5) != 0)
+                    blackbox_cmd(line.data);
+
                 // Direct and execute one line of formatted input, and report status of execution.
                 if(line.flags.overflow) // Report line overflow error.
                     gc_state.last_error = Status_Overflow;
@@ -282,8 +286,10 @@ bool protocol_main_loop (void)
 #endif
                 // Parse and execute g-code block.
                 {
-                    if((gc_state.last_error = gc_execute_block(line.data)) != Status_OK)
+                    if((gc_state.last_error = gc_execute_block(line.data)) != Status_OK) {
+                        blackbox_event(BB_EVT_PARSE_ERR, (int16_t)gc_state.last_error, state_get());
                         line.eol = '\0';
+                    }
                 }
 
                 // Add a short delay for each block processed in Check Mode to

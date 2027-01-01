@@ -21,6 +21,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "driver.h"
+#include "blackbox_stm32.h"
 #include "stm32h7xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -67,12 +68,24 @@ extern SD_HandleTypeDef hsd1;
 /******************************************************************************/
 /*           Cortex Processor Interruption and Exception Handlers          */
 /******************************************************************************/
+static __attribute__((noreturn)) void fault_capture_and_reset(bb_fault_type_t type)
+{
+  uint32_t *sp;
+  __disable_irq();
+  bsp_kill_outputs_isr();
+  __asm volatile("TST lr, #4 \n ITE EQ \n MRSEQ %0, MSP \n MRSNE %0, PSP" : "=r"(sp));
+  blackbox_stm32_capture_fault(type, sp);
+  __DSB();
+  NVIC_SystemReset();
+  while (1) {}
+}
+
 /**
   * @brief This function handles Non maskable interrupt.
   */
 void NMI_Handler(void)
 {
-  bsp_force_safe_outputs();
+  fault_capture_and_reset(BB_FAULT_NMI);
 }
 
 /**
@@ -80,7 +93,7 @@ void NMI_Handler(void)
   */
 void HardFault_Handler(void)
 {
-  bsp_force_safe_outputs();
+  fault_capture_and_reset(BB_FAULT_HARD);
 }
 
 /**
@@ -88,7 +101,7 @@ void HardFault_Handler(void)
   */
 void MemManage_Handler(void)
 {
-  bsp_force_safe_outputs();
+  fault_capture_and_reset(BB_FAULT_MEM);
 }
 
 /**
@@ -96,7 +109,7 @@ void MemManage_Handler(void)
   */
 void BusFault_Handler(void)
 {
-  bsp_force_safe_outputs();
+  fault_capture_and_reset(BB_FAULT_BUS);
 }
 
 /**
@@ -104,7 +117,7 @@ void BusFault_Handler(void)
   */
 void UsageFault_Handler(void)
 {
-  bsp_force_safe_outputs();
+  fault_capture_and_reset(BB_FAULT_USAGE);
 }
 
 /**

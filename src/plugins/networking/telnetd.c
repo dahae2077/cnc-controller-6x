@@ -47,6 +47,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "networking.h"
 #include "protocol.h"
 #include "state_machine.h"
+#include "blackbox.h"
 
 #ifndef TELNETD_TCP_PRIO
 #define TELNETD_TCP_PRIO TCP_PRIO_MIN
@@ -288,6 +289,7 @@ FLASHMEM static void telnet_err (void *arg, err_t err)
     session->pcb = NULL;
     session->timeout = 0;
     session->lastSendTime = 0;
+    blackbox_event(BB_EVT_TELNET_ERR, (int16_t)err, session->errorCount);
 
     streamClose(session);
 }
@@ -321,6 +323,7 @@ FLASHMEM static void telnet_close_conn (sessiondata_t *session, struct tcp_pcb *
         tcp_poll(pcb, telnet_poll, TELNETD_POLL_INTERVAL);
 
     session->pcb = NULL;
+    blackbox_event(BB_EVT_TELNET_CLOSE, 0, 0);
 
     // Switch I/O stream back to default
     streamClose(session);
@@ -437,8 +440,10 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
 
     sessiondata_t *session = arg;
 
-    if(session->pcb)
+    if(session->pcb) {
+        blackbox_event(BB_EVT_TELNET_REJECT, 0, 0);
         return ERR_CONN; // Busy, refuse connection
+    }
 
     if(telnet_server.link_lost) {
         // Clear stale link-lost flag if the previous session was already cleaned up.
@@ -473,8 +478,10 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
 #endif
 
     // Switch I/O stream to Telnet connection
-    if(stream_connect(&telnet_stream))
+    if(stream_connect(&telnet_stream)) {
         session->stream = &telnet_stream;
+        blackbox_event(BB_EVT_TELNET_ACCEPT, 0, 0);
+    }
     // else abort connection?
 
     return ERR_OK;
@@ -491,6 +498,7 @@ FLASHMEM void telnet_stream_handler (sessiondata_t *session)
     // Safety dead-man watchdog: cancel active jog if no RX activity (heartbeat/? poll/command) arrives
     if((state_get() & STATE_JOG) &&
        (uint32_t)(hal.get_elapsed_ticks() - session->lastRxTime) >= TELNETD_JOG_RX_TIMEOUT_MS) {
+        blackbox_event(BB_EVT_JOG_WDG, 0, (uint32_t)(hal.get_elapsed_ticks() - session->lastRxTime));
         protocol_cancel_jog();
         session->lastRxTime = hal.get_elapsed_ticks();
     }

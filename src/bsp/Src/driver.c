@@ -2868,6 +2868,11 @@ bool driver_init (void)
     enet_init();
 #endif
 
+    {
+        extern void blackbox_stm32_register_commands(void);
+        blackbox_stm32_register_commands();
+    }
+
 #ifdef HAS_BOARD_INIT
     board_init();
 #endif

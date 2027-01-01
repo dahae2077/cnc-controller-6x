@@ -59,6 +59,7 @@
 #include "task.h"
 #include "protocol.h"
 #include "nvs_buffer.h"
+#include "blackbox.h"
 
 #include "networking/networking.h"
 #include "networking/discovery.h"
@@ -306,11 +307,15 @@ static void link_status_callback (struct netif *netif)
         network_flags_t changed = { .link_up = On };
 
         if((network_status.link_up = isLinkUp)) {
+            blackbox_event(BB_EVT_LINK_UP, 0, 0);
             if(network.ip_mode == IpMode_DHCP && !dhcp_running)
                 dhcp_running = dhcp_start(netif_default) == ERR_OK;
-        } else if(network.ip_mode == IpMode_DHCP && network_status.ip_aquired) {
-            changed.ip_aquired = On;
-            network_status.ip_aquired = Off;
+        } else {
+            blackbox_event(BB_EVT_LINK_DOWN, 0, 0);
+            if(network.ip_mode == IpMode_DHCP && network_status.ip_aquired) {
+                changed.ip_aquired = On;
+                network_status.ip_aquired = Off;
+            }
         }
 
         status_event_publish(changed);
@@ -379,15 +384,21 @@ static void enet_process (void *data)
         wiz_diag.last_sr = sr;
         wiz_diag.last_ver = getVERSIONR();
 
+        if(wiz_diag.sr_err == 1U || (wiz_diag.sr_err % 100U) == 0U)
+            blackbox_event(BB_EVT_MACRAW_ERR, (int16_t)sr, wiz_diag.last_ver);
+
         uint32_t now = hal.get_elapsed_ticks();
         if((uint32_t)(now - last_reopen_tick) >= 200) {
             last_reopen_tick = now;
             packet.len = 0;
-            if(socket(SOCKET_MACRAW, Sn_MR_MACRAW, network.telnet_port, 0x00) >= 0) {
+            int8_t rc = socket(SOCKET_MACRAW, Sn_MR_MACRAW, network.telnet_port, 0x00);
+            if(rc >= 0) {
                 wiz_diag.reopen_ok++;
+                blackbox_event(BB_EVT_MACRAW_REOPEN_OK, rc, wiz_diag.reopen_ok);
                 wizchip_gpio_interrupt_initialize(SOCKET_MACRAW, irq_handler);
             } else {
                 wiz_diag.reopen_fail++;
+                blackbox_event(BB_EVT_MACRAW_REOPEN_FAIL, rc, wiz_diag.reopen_fail);
             }
         }
 
@@ -416,6 +427,8 @@ static void enet_process (void *data)
                     int32_t rx_len = recv_lwip(SOCKET_MACRAW, packet.data, sizeof(packet.data));
                     if(rx_len < 0) {
                         wiz_diag.rx_drop++;
+                        if(wiz_diag.rx_drop == 1U || (wiz_diag.rx_drop % 16U) == 0U)
+                            blackbox_event(BB_EVT_RX_DROP, (int16_t)rx_len, wiz_diag.rx_drop);
                         continue;
                     }
                     if(rx_len == 0)

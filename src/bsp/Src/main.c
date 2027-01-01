@@ -24,6 +24,7 @@
 
 #include "main.h"
 #include "driver.h"
+#include "blackbox_stm32.h"
 
 #include "grbllib.h"
 
@@ -63,6 +64,7 @@ int main(void)
     SystemClock_Config();
 
 #ifndef OTA_BOOTLOADER
+    blackbox_stm32_init();
     bsp_iwdg_init(4000U);
 #endif
 

@@ -1,0 +1,70 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "blackbox.h"
+
+int main(void)
+{
+    blackbox_data_t bb;
+    memset(&bb, 0xA5, sizeof(bb));
+
+    /* 1. Uninitialized garbage must reset cleanly and validate CRC */
+    blackbox_init(&bb, BB_RST_POR | BB_RST_PIN, 0x00020001UL);
+    assert(blackbox_is_valid(&bb));
+    assert(bb.boot_count == 1U);
+    assert(bb.iwdg_reset_count == 0U);
+    assert(bb.fault_count == 0U);
+    assert(bb.evt_count == 1U);
+
+    /* 2. Simulated warm reset (IWDG) must preserve counters and prev_uptime */
+    blackbox_set_uptime(&bb, 3614200UL);
+    blackbox_record_fault(&bb, BB_FAULT_HARD, 3614200UL,
+                          0x08021234UL, 0x08021111UL, 0x61000000UL,
+                          0x00008200UL, 0x40000000UL, 0xDEADBEEFUL, 0x00000000UL);
+    blackbox_init(&bb, BB_RST_IWDG, 0x04000000UL);
+    assert(blackbox_is_valid(&bb));
+    assert(bb.boot_count == 2U);
+    assert(bb.iwdg_reset_count == 1U);
+    assert(bb.fault_count == 1U);
+    assert(bb.prev_uptime_ms == 3614200UL);
+    assert(bb.fault.valid == 1U);
+    assert(bb.fault.pc == 0x08021234UL);
+
+    /* 3. Event ring wraparound */
+    for(uint32_t i = 0; i < BLACKBOX_EVENT_CAP + 10U; i++) {
+        blackbox_log_event(&bb, 1000U + i, BB_EVT_MACRAW_ERR, (int16_t)i, 0x04U);
+    }
+    assert(bb.evt_count == BLACKBOX_EVENT_CAP);
+    assert(blackbox_is_valid(&bb));
+
+    /* 4. Command trail sanitization & wraparound */
+    blackbox_log_cmd(&bb, "G0 X50+50\r\n");
+    assert(bb.cmd_count == 1U);
+    assert(strcmp(bb.cmds[0], "G0 X50+50..") == 0);
+    for(uint32_t i = 0; i < BLACKBOX_CMD_CAP + 5U; i++) {
+        blackbox_log_cmd(&bb, "G0 X10");
+    }
+    assert(bb.cmd_count == BLACKBOX_CMD_CAP);
+    assert(blackbox_is_valid(&bb));
+
+    /* 5. Reset flags formatting */
+    char rst[40];
+    blackbox_reset_flags_to_str(BB_RST_IWDG | BB_RST_SW, rst, sizeof(rst));
+    assert(strcmp(rst, "IWDG,SW") == 0);
+
+    /* 6. Corruption detection */
+    bb.boot_count ^= 1U;
+    assert(!blackbox_is_valid(&bb));
+
+    /* 7. Clear */
+    blackbox_clear(&bb);
+    assert(blackbox_is_valid(&bb));
+    assert(bb.boot_count == 0U);
+    assert(bb.evt_count == 0U);
+    assert(bb.cmd_count == 0U);
+    assert(bb.fault.valid == 0U);
+
+    printf("test_blackbox: ALL PASS\n");
+    return 0;
+}
