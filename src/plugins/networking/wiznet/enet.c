@@ -76,8 +76,14 @@ static struct {
     uint32_t reopen_ok;
     uint32_t reopen_fail;
     uint32_t rx_drop;
+    uint32_t shar_rst;
     uint8_t last_sr;
     uint8_t last_ver;
+    uint8_t last_phy;
+    uint8_t last_mr;
+    uint8_t last_ir;
+    uint8_t last_shar[6];
+    int8_t last_rc;
 } wiz_diag = {0};
 
 static bool dhcp = false;
@@ -165,6 +171,13 @@ static void report_options (bool newopt)
                 (unsigned long)wiz_diag.reopen_fail, (unsigned long)wiz_diag.rx_drop,
                 wiz_diag.last_sr, wiz_diag.last_ver,
                 network_status.link_up, services.telnet, nip);
+        hal.stream.write(dbg);
+        sprintf(dbg, "[WIZDIAG2:rc=%d,phy=0x%02X,mr=0x%02X,ir=0x%02X,srst=%lu,shr=%02X%02X%02X%02X%02X%02X]" ASCII_EOL,
+                (int)wiz_diag.last_rc, wiz_diag.last_phy,
+                wiz_diag.last_mr, wiz_diag.last_ir,
+                (unsigned long)wiz_diag.shar_rst,
+                wiz_diag.last_shar[0], wiz_diag.last_shar[1], wiz_diag.last_shar[2],
+                wiz_diag.last_shar[3], wiz_diag.last_shar[4], wiz_diag.last_shar[5]);
         hal.stream.write(dbg);
     }
 
@@ -394,6 +407,12 @@ static void enet_process (void *data)
         wiz_diag.sr_err++;
         wiz_diag.last_sr = sr;
         wiz_diag.last_ver = getVERSIONR();
+#if (_WIZCHIP_ == W5500)
+        wiz_diag.last_phy = getPHYCFGR();
+#endif
+        wiz_diag.last_mr = getSn_MR(SOCKET_MACRAW);
+        wiz_diag.last_ir = getSn_IR(SOCKET_MACRAW);
+        getSHAR(wiz_diag.last_shar);
 
         if(wiz_diag.sr_err == 1U || (wiz_diag.sr_err % 100U) == 0U)
             blackbox_event(BB_EVT_MACRAW_ERR, (int16_t)sr, wiz_diag.last_ver);
@@ -402,7 +421,12 @@ static void enet_process (void *data)
         if((uint32_t)(now - last_reopen_tick) >= 200) {
             last_reopen_tick = now;
             packet.len = 0;
+            if(networking_ismemnull(wiz_diag.last_shar, 6)) {
+                wiz_diag.shar_rst++;
+                setSHAR(networking_ismemnull(network.mac, 6) ? mac : network.mac);
+            }
             int8_t rc = socket(SOCKET_MACRAW, Sn_MR_MACRAW, network.telnet_port, 0x00);
+            wiz_diag.last_rc = rc;
             if(rc >= 0) {
                 wiz_diag.reopen_ok++;
                 blackbox_event(BB_EVT_MACRAW_REOPEN_OK, rc, wiz_diag.reopen_ok);
