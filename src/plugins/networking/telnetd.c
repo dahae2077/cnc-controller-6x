@@ -689,6 +689,26 @@ FLASHMEM void telnetd_poll (void)
     telnet_stream_handler(&streamSession);
 }
 
+FLASHMEM void telnetd_diag_emit (void (*write_fn)(const char *))
+{
+    char dbg[128];
+    uint32_t idle_ms = streamSession.pcb ? (uint32_t)(hal.get_elapsed_ticks() - streamSession.lastRxTime) : 0U;
+    uint32_t kc = 0U;
+#if LWIP_TCP_KEEPALIVE
+    if(streamSession.pcb)
+        kc = streamSession.pcb->keep_cnt_sent;
+#endif
+    snprintf(dbg, sizeof(dbg),
+             "[DIAG:TEL=con:%u,ll:%u,err:%lu,le:%d,idle:%lu,kc:%lu]" ASCII_EOL,
+             streamSession.pcb ? 1U : 0U,
+             telnet_server.link_lost ? 1U : 0U,
+             (unsigned long)streamSession.errorCount,
+             (int)streamSession.lastErr,
+             (unsigned long)idle_ms,
+             (unsigned long)kc);
+    write_fn(dbg);
+}
+
 FLASHMEM void telnetd_close_connections (void)
 {
     telnet_abort_session(&streamSession);

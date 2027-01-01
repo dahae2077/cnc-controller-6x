@@ -57,9 +57,12 @@ int main(void)
     blackbox_reset_flags_to_str(BB_RST_IWDG | BB_RST_SW, rst, sizeof(rst));
     assert(strcmp(rst, "IWDG,SW") == 0);
 
-    /* 6. New network recovery/fail-safe event names */
+    /* 6. New network recovery/fail-safe event names & expanded buffer */
+    assert(BLACKBOX_EVENT_CAP == 192U);
     assert(strcmp(blackbox_event_name(BB_EVT_TELNET_STALE_ABORT), "TEL_STALE") == 0);
     assert(strcmp(blackbox_event_name(BB_EVT_NET_FAILSAFE), "NET_FS") == 0);
+    assert(strcmp(blackbox_event_name(BB_EVT_SHAR_RST), "SHAR_RST") == 0);
+    assert(strcmp(blackbox_event_name(BB_EVT_SPI_ERR), "SPI_ERR") == 0);
 
     /* 7. Corruption detection */
     bb.boot_count ^= 1U;

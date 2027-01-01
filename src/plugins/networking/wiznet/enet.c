@@ -77,6 +77,8 @@ static struct {
     uint32_t reopen_fail;
     uint32_t rx_drop;
     uint32_t shar_rst;
+    uint32_t pbuf_fail;
+    uint32_t netif_err;
     uint8_t last_sr;
     uint8_t last_ver;
     uint8_t last_phy;
@@ -415,7 +417,7 @@ static void enet_process (void *data)
         getSHAR(wiz_diag.last_shar);
 
         if(wiz_diag.sr_err == 1U || (wiz_diag.sr_err % 100U) == 0U)
-            blackbox_event(BB_EVT_MACRAW_ERR, (int16_t)sr, wiz_diag.last_ver);
+            blackbox_event(BB_EVT_MACRAW_ERR, (int16_t)(((uint16_t)wiz_diag.last_phy << 8) | sr), wiz_diag.last_ver);
 
         uint32_t now = hal.get_elapsed_ticks();
         if((uint32_t)(now - last_reopen_tick) >= 200) {
@@ -423,6 +425,7 @@ static void enet_process (void *data)
             packet.len = 0;
             if(networking_ismemnull(wiz_diag.last_shar, 6)) {
                 wiz_diag.shar_rst++;
+                blackbox_event(BB_EVT_SHAR_RST, 0, wiz_diag.shar_rst);
                 setSHAR(networking_ismemnull(network.mac, 6) ? mac : network.mac);
             }
             int8_t rc = socket(SOCKET_MACRAW, Sn_MR_MACRAW, network.telnet_port, 0x00);
@@ -478,11 +481,15 @@ static void enet_process (void *data)
 
                     LINK_STATS_INC(link.recv);
 
-                    if(netif_default->input(p, netif_default) != ERR_OK)
+                    if(netif_default->input(p, netif_default) != ERR_OK) {
+                        wiz_diag.netif_err++;
                         pbuf_free(p);
+                    }
 
-                } else
+                } else {
+                    wiz_diag.pbuf_fail++;
                     break;
+                }
             }
         }
 
@@ -493,6 +500,32 @@ static void enet_process (void *data)
     }
 
     irq_lock = false;
+}
+
+void enet_diag_emit (void (*write_fn)(const char *))
+{
+    char dbg[160];
+
+    snprintf(dbg, sizeof(dbg),
+             "[DIAG:NET=sr:%lu,ok:%lu,fail:%lu,drp:%lu,srst:%lu,pf:%lu,ni:%lu,lsr:0x%02X,lv:0x%02X,phy:0x%02X,mr:0x%02X,ir:0x%02X,rc:%d,lnk:%d,tel:%d,shr:%02X%02X%02X%02X%02X%02X]" ASCII_EOL,
+             (unsigned long)wiz_diag.sr_err,
+             (unsigned long)wiz_diag.reopen_ok,
+             (unsigned long)wiz_diag.reopen_fail,
+             (unsigned long)wiz_diag.rx_drop,
+             (unsigned long)wiz_diag.shar_rst,
+             (unsigned long)wiz_diag.pbuf_fail,
+             (unsigned long)wiz_diag.netif_err,
+             wiz_diag.last_sr,
+             wiz_diag.last_ver,
+             wiz_diag.last_phy,
+             wiz_diag.last_mr,
+             wiz_diag.last_ir,
+             (int)wiz_diag.last_rc,
+             network_status.link_up,
+             services.telnet,
+             wiz_diag.last_shar[0], wiz_diag.last_shar[1], wiz_diag.last_shar[2],
+             wiz_diag.last_shar[3], wiz_diag.last_shar[4], wiz_diag.last_shar[5]);
+    write_fn(dbg);
 }
 
 static void enet_poll (void *data)

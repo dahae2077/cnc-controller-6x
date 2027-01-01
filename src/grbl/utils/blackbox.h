@@ -12,7 +12,7 @@
 
 #define BLACKBOX_MAGIC          0xB1AC4B07UL
 #define BLACKBOX_VERSION        2U
-#define BLACKBOX_EVENT_CAP      64U
+#define BLACKBOX_EVENT_CAP      192U
 #define BLACKBOX_CMD_CAP        16U
 #define BLACKBOX_CMD_LEN        64U
 #define BLACKBOX_FAULT_STACK_WORDS 32U
@@ -52,7 +52,9 @@ typedef enum {
     BB_EVT_ALARM = 13,
     BB_EVT_PARSE_ERR = 14,
     BB_EVT_TELNET_STALE_ABORT = 15,
-    BB_EVT_NET_FAILSAFE = 16
+    BB_EVT_NET_FAILSAFE = 16,
+    BB_EVT_SHAR_RST = 17,
+    BB_EVT_SPI_ERR = 18
 } bb_event_type_t;
 
 typedef struct {

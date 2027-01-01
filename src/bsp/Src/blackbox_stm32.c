@@ -114,6 +114,14 @@ void blackbox_stm32_capture_fault(bb_fault_type_t type, const uint32_t *frame)
                           stack, words);
 }
 
+__attribute__((weak)) void enet_diag_emit(void (*write_fn)(const char *)) { (void)write_fn; }
+__attribute__((weak)) void telnetd_diag_emit(void (*write_fn)(const char *)) { (void)write_fn; }
+
+static void diag_write_line(const char *s)
+{
+    hal.stream.write(s);
+}
+
 void blackbox_stm32_report(void)
 {
     char line[192];
@@ -167,6 +175,9 @@ void blackbox_stm32_report(void)
              (unsigned)g_bb->evt_count,
              (unsigned)g_bb->cmd_count);
     hal.stream.write(line);
+
+    enet_diag_emit(diag_write_line);
+    telnetd_diag_emit(diag_write_line);
 
     /* Events oldest -> newest */
     if(g_bb->evt_count > 0) {

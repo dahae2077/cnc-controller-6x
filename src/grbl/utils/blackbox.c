@@ -219,6 +219,8 @@ const char *blackbox_event_name(uint16_t type)
         case BB_EVT_PARSE_ERR:          return "PARSE_ERR";
         case BB_EVT_TELNET_STALE_ABORT: return "TEL_STALE";
         case BB_EVT_NET_FAILSAFE:       return "NET_FS";
+        case BB_EVT_SHAR_RST:           return "SHAR_RST";
+        case BB_EVT_SPI_ERR:            return "SPI_ERR";
         default:                        return "EVT";
     }
 }
