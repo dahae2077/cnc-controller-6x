@@ -83,16 +83,35 @@ void blackbox_stm32_init(void)
     bb_initialized = true;
 }
 
+static bool is_valid_ram_ptr(uint32_t addr, uint32_t bytes)
+{
+    uint32_t end = addr + bytes;
+    if(end < addr)
+        return false;
+    /* DTCMRAM: 0x20000000..0x20020000, RAM_D1: 0x24000000..0x24080000 */
+    return (addr >= 0x20000000UL && end <= 0x20020000UL) ||
+           (addr >= 0x24000000UL && end <= 0x24080000UL);
+}
+
 void blackbox_stm32_capture_fault(bb_fault_type_t type, const uint32_t *frame)
 {
     uint32_t pc = 0, lr = 0, psr = 0;
-    if(frame) {
+    uint16_t words = 0;
+    const uint32_t *stack = NULL;
+
+    if(frame && is_valid_ram_ptr((uint32_t)(uintptr_t)frame, 8U * sizeof(uint32_t))) {
         lr  = frame[5];
         pc  = frame[6];
         psr = frame[7];
+        stack = frame;
+        words = BLACKBOX_FAULT_STACK_WORDS;
+        while(words > 0U && !is_valid_ram_ptr((uint32_t)(uintptr_t)frame, (uint32_t)words * sizeof(uint32_t)))
+            words--;
     }
+
     blackbox_record_fault(g_bb, type, HAL_GetTick(), pc, lr, psr,
-                          SCB->CFSR, SCB->HFSR, SCB->BFAR, SCB->MMFAR);
+                          SCB->CFSR, SCB->HFSR, SCB->BFAR, SCB->MMFAR,
+                          stack, words);
 }
 
 void blackbox_stm32_report(void)

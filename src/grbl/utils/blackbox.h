@@ -11,10 +11,11 @@
 #include <stddef.h>
 
 #define BLACKBOX_MAGIC          0xB1AC4B07UL
-#define BLACKBOX_VERSION        1U
+#define BLACKBOX_VERSION        2U
 #define BLACKBOX_EVENT_CAP      64U
 #define BLACKBOX_CMD_CAP        16U
 #define BLACKBOX_CMD_LEN        64U
+#define BLACKBOX_FAULT_STACK_WORDS 32U
 
 /* Reset reason bitmask (hardware-agnostic) */
 #define BB_RST_POR              (1U << 0)
@@ -62,7 +63,7 @@ typedef struct {
 typedef struct {
     uint8_t  valid;
     uint8_t  fault_type;
-    uint16_t reserved;
+    uint16_t stack_words;
     uint32_t uptime_ms;
     uint32_t pc;
     uint32_t lr;
@@ -71,6 +72,7 @@ typedef struct {
     uint32_t hfsr;
     uint32_t bfar;
     uint32_t mmfar;
+    uint32_t stack[BLACKBOX_FAULT_STACK_WORDS];
 } bb_fault_info_t;
 
 typedef struct {
@@ -106,7 +108,8 @@ void blackbox_log_event(blackbox_data_t *bb, uint32_t uptime_ms, bb_event_type_t
 void blackbox_log_cmd(blackbox_data_t *bb, const char *line);
 void blackbox_record_fault(blackbox_data_t *bb, bb_fault_type_t type, uint32_t uptime_ms,
                            uint32_t pc, uint32_t lr, uint32_t psr,
-                           uint32_t cfsr, uint32_t hfsr, uint32_t bfar, uint32_t mmfar);
+                           uint32_t cfsr, uint32_t hfsr, uint32_t bfar, uint32_t mmfar,
+                           const uint32_t *stack, uint16_t stack_words);
 uint32_t blackbox_compute_crc(const blackbox_data_t *bb);
 bool blackbox_is_valid(const blackbox_data_t *bb);
 void blackbox_reset_flags_to_str(uint32_t flags, char *out, size_t out_len);

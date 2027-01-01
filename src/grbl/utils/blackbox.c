@@ -126,7 +126,8 @@ void blackbox_log_cmd(blackbox_data_t *bb, const char *line)
 
 void blackbox_record_fault(blackbox_data_t *bb, bb_fault_type_t type, uint32_t uptime_ms,
                            uint32_t pc, uint32_t lr, uint32_t psr,
-                           uint32_t cfsr, uint32_t hfsr, uint32_t bfar, uint32_t mmfar)
+                           uint32_t cfsr, uint32_t hfsr, uint32_t bfar, uint32_t mmfar,
+                           const uint32_t *stack, uint16_t stack_words)
 {
     if(!bb)
         return;
@@ -146,6 +147,14 @@ void blackbox_record_fault(blackbox_data_t *bb, bb_fault_type_t type, uint32_t u
     bb->fault.hfsr = hfsr;
     bb->fault.bfar = bfar;
     bb->fault.mmfar = mmfar;
+
+    uint16_t n = (stack && stack_words > 0U)
+        ? (stack_words > BLACKBOX_FAULT_STACK_WORDS ? BLACKBOX_FAULT_STACK_WORDS : stack_words)
+        : 0U;
+    bb->fault.stack_words = n;
+    for(uint16_t i = 0; i < BLACKBOX_FAULT_STACK_WORDS; i++)
+        bb->fault.stack[i] = (i < n) ? stack[i] : 0U;
+
     bb_commit(bb);
 }
 

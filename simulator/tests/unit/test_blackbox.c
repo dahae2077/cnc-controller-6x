@@ -17,11 +17,13 @@ int main(void)
     assert(bb.fault_count == 0U);
     assert(bb.evt_count == 1U);
 
-    /* 2. Simulated warm reset (IWDG) must preserve counters and prev_uptime */
+    /* 2. Simulated warm reset (IWDG) must preserve counters, prev_uptime, and stack */
+    uint32_t fake_stack[8] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x08021111UL, 0x08021234UL, 0x61000000UL };
     blackbox_set_uptime(&bb, 3614200UL);
     blackbox_record_fault(&bb, BB_FAULT_HARD, 3614200UL,
                           0x08021234UL, 0x08021111UL, 0x61000000UL,
-                          0x00008200UL, 0x40000000UL, 0xDEADBEEFUL, 0x00000000UL);
+                          0x00008200UL, 0x40000000UL, 0xDEADBEEFUL, 0x00000000UL,
+                          fake_stack, 8U);
     blackbox_init(&bb, BB_RST_IWDG, 0x04000000UL);
     assert(blackbox_is_valid(&bb));
     assert(bb.boot_count == 2U);
@@ -30,6 +32,8 @@ int main(void)
     assert(bb.prev_uptime_ms == 3614200UL);
     assert(bb.fault.valid == 1U);
     assert(bb.fault.pc == 0x08021234UL);
+    assert(bb.fault.stack_words == 8U);
+    assert(bb.fault.stack[6] == 0x08021234UL);
 
     /* 3. Event ring wraparound */
     for(uint32_t i = 0; i < BLACKBOX_EVENT_CAP + 10U; i++) {
