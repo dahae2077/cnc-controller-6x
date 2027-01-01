@@ -28,6 +28,7 @@
 #include "task.h"
 #include "motion_control.h"
 #include "state_machine.h"
+#include "blackbox.h"
 
 #if defined(DEBUG) || defined(DEBUGOUT)
 #include <stdio.h>
@@ -397,15 +398,24 @@ FLASHMEM static bool stream_select (const io_stream_t *stream, bool add)
             return false;
 
         if(was_active) {
+            sys_state_t st = state_get();
+            uint32_t fs_action = 0U;
             protocol_cancel_jog();
-            /* Industrial fail-safe: stop unattended motion/spindle/coolant on active host disconnect */
-            if(state_get() & STATE_HOMING)
+            if(st & STATE_JOG)
+                fs_action |= 1U;
+            /* Industrial fail-safe: stop unattended motion/spindle/coolant on active host disconnect.
+             * In STATE_IDLE, do not reset or lock the controller in Alarm so reconnect can resync cleanly. */
+            if(st & STATE_HOMING) {
                 mc_reset();
-            else if(state_get() & STATE_CYCLE)
+                fs_action |= 2U;
+            } else if(st & STATE_CYCLE) {
                 system_set_exec_state_flag(EXEC_FEED_HOLD);
+                fs_action |= 4U;
+            }
             spindle_all_off(true);
             if(hal.coolant.set_state)
                 hal.coolant.set_state((coolant_state_t){0});
+            blackbox_event(BB_EVT_NET_FAILSAFE, (int16_t)st, fs_action);
         }
 
     } else if(add_connection(stream) == NULL)

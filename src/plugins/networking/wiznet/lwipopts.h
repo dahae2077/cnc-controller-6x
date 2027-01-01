@@ -67,6 +67,9 @@
 
 #define LWIP_NETIF_LINK_CALLBACK 1
 #define LWIP_NETIF_STATUS_CALLBACK 1
+#ifndef LWIP_SO_REUSE
+#define LWIP_SO_REUSE 1
+#endif
 #ifndef LWIP_TCP_KEEPALIVE
 #define LWIP_TCP_KEEPALIVE 1
 #endif

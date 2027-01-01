@@ -80,6 +80,7 @@ static struct {
 } wiz_diag = {0};
 
 static bool dhcp = false;
+static bool dhcp_running = false;
 static char IPAddress[IP4ADDR_STRLEN_MAX], if_name[NETIF_NAMESIZE] = "";
 static network_services_t services = {0}, allowed_services;
 static nvs_address_t nvs_address;
@@ -221,8 +222,12 @@ static void netif_status_callback (struct netif *netif)
 #endif
 
 #if TELNET_ENABLE
-    if(network.services.telnet && !services.telnet)
-        services.telnet =  telnetd_init(network.telnet_port);
+    if(network.services.telnet) {
+        if(!services.telnet)
+            services.telnet = telnetd_init(network.telnet_port);
+        else
+            telnetd_ensure_listening(network.telnet_port);
+    }
 #endif
 
 #if FTP_ENABLE
@@ -295,8 +300,6 @@ static void netif_status_callback (struct netif *netif)
 
 static void link_status_callback (struct netif *netif)
 {
-    static bool dhcp_running = false;
-
     if(irq_lock)
         return;
 
@@ -308,13 +311,24 @@ static void link_status_callback (struct netif *netif)
 
         if((network_status.link_up = isLinkUp)) {
             blackbox_event(BB_EVT_LINK_UP, 0, 0);
-            if(network.ip_mode == IpMode_DHCP && !dhcp_running)
-                dhcp_running = dhcp_start(netif_default) == ERR_OK;
+            if(network.ip_mode == IpMode_DHCP) {
+                if(!dhcp_running)
+                    dhcp_running = dhcp_start(netif_default) == ERR_OK;
+            } else {
+                // Resync ARP/neighbor state immediately after Link Down -> Link Up.
+                etharp_gratuitous(netif);
+            }
         } else {
             blackbox_event(BB_EVT_LINK_DOWN, 0, 0);
-            if(network.ip_mode == IpMode_DHCP && network_status.ip_aquired) {
-                changed.ip_aquired = On;
-                network_status.ip_aquired = Off;
+            if(network.ip_mode == IpMode_DHCP) {
+                if(dhcp_running) {
+                    dhcp_stop(netif_default);
+                    dhcp_running = false;
+                }
+                if(network_status.ip_aquired) {
+                    changed.ip_aquired = On;
+                    network_status.ip_aquired = Off;
+                }
             }
         }
 
@@ -341,10 +355,6 @@ static void link_check (void *data)
         task_add_delayed(link_check, NULL, LINK_CHECK_INTERVAL);
         return;
     }
-
-    wiz_PhyConf cf;
-
-    ctlwizchip(CW_GET_PHYCONF, &cf);
 
     irq_lock = false;
 
@@ -531,6 +541,21 @@ bool enet_start (void)
             setSHAR(networking_ismemnull(network.mac, 6) ? mac : network.mac);
 
             ctlwizchip(CW_RESET_PHY, 0);
+
+            /*
+             * Force PHY normal power mode (disable power-down) with Auto-Negotiation.
+             * Note: W5500 is a 10/100Mbps PHY without IEEE 802.3az (EEE) hardware support,
+             * so EEE will never be negotiated even if enabled on the PC NIC.
+             */
+#if (_WIZCHIP_ == W5500)
+            wiz_PhyConf phyconf = {
+                .by = PHY_CONFBY_SW,
+                .mode = PHY_MODE_AUTONEGO,
+                .speed = PHY_SPEED_100,
+                .duplex = PHY_DUPLEX_FULL
+            };
+            ctlwizchip(CW_SET_PHYCONF, &phyconf);
+#endif
 
             lwip_init();
 

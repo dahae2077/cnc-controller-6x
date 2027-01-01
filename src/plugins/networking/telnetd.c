@@ -61,6 +61,14 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define TELNETD_JOG_RX_TIMEOUT_MS 1500U
 #endif
 
+#ifndef TELNETD_STALE_TAKEOVER_MS
+#define TELNETD_STALE_TAKEOVER_MS 10000U
+#endif
+
+#ifndef TELNETD_APP_RX_TIMEOUT_MS
+#define TELNETD_APP_RX_TIMEOUT_MS 0U
+#endif
+
 typedef struct {
     struct pbuf *p;
     struct pbuf *q;
@@ -276,9 +284,49 @@ FLASHMEM static void telnet_state_free (sessiondata_t *session)
     SYS_ARCH_UNPROTECT(lev);
 }
 
+FLASHMEM static void telnet_abort_session (sessiondata_t *session)
+{
+    if(session->pcb != NULL) {
+        struct tcp_pcb *pcb = session->pcb;
+        session->pcb = NULL;
+        tcp_arg(pcb, NULL);
+        tcp_recv(pcb, NULL);
+        tcp_sent(pcb, NULL);
+        tcp_err(pcb, NULL);
+        tcp_poll(pcb, NULL, 1);
+        tcp_abort(pcb);
+    }
+
+    telnet_state_free(session);
+    session->timeout = 0;
+    session->lastSendTime = 0;
+    streamClose(session);
+}
+
+FLASHMEM static err_t telnet_close_retry_poll (void *arg, struct tcp_pcb *pcb)
+{
+    LWIP_UNUSED_ARG(arg);
+
+    tcp_arg(pcb, NULL);
+    tcp_recv(pcb, NULL);
+    tcp_sent(pcb, NULL);
+    tcp_err(pcb, NULL);
+    tcp_poll(pcb, NULL, 1);
+
+    if(tcp_close(pcb) != ERR_OK) {
+        tcp_abort(pcb);
+        return ERR_ABRT;
+    }
+
+    return ERR_OK;
+}
+
 FLASHMEM static void telnet_err (void *arg, err_t err)
 {
     sessiondata_t *session = arg;
+
+    if(session == NULL)
+        return;
 
     telnet_state_free(session);
 
@@ -298,12 +346,19 @@ FLASHMEM static err_t telnet_poll (void *arg, struct tcp_pcb *pcb)
 {
     sessiondata_t *session = arg;
 
-    if(!session)
-        tcp_close(pcb);
-    else {
-        session->timeout++;
-        if(session->timeoutMax && session->timeout > session->timeoutMax)
+    if(!session) {
+        tcp_arg(pcb, NULL);
+        tcp_poll(pcb, NULL, 1);
+        if(tcp_close(pcb) != ERR_OK) {
             tcp_abort(pcb);
+            return ERR_ABRT;
+        }
+    } else {
+        session->timeout++;
+        if(session->timeoutMax && session->timeout > session->timeoutMax) {
+            telnet_abort_session(session);
+            return ERR_ABRT;
+        }
     }
 
     return ERR_OK;
@@ -320,9 +375,11 @@ FLASHMEM static void telnet_close_conn (sessiondata_t *session, struct tcp_pcb *
     tcp_poll(pcb, NULL, 1);
 
     if (tcp_close(pcb) != ERR_OK)
-        tcp_poll(pcb, telnet_poll, TELNETD_POLL_INTERVAL);
+        tcp_poll(pcb, telnet_close_retry_poll, TELNETD_POLL_INTERVAL);
 
     session->pcb = NULL;
+    session->timeout = 0;
+    session->lastSendTime = 0;
     blackbox_event(BB_EVT_TELNET_CLOSE, 0, 0);
 
     // Switch I/O stream back to default
@@ -440,19 +497,28 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
 
     sessiondata_t *session = arg;
 
-    if(session->pcb) {
-        blackbox_event(BB_EVT_TELNET_REJECT, 0, 0);
-        return ERR_CONN; // Busy, refuse connection
-    }
-
     if(telnet_server.link_lost) {
-        // Clear stale link-lost flag if the previous session was already cleaned up.
+        // Clear stale link-lost flag and drop any leftover session PCB.
         telnet_server.link_lost = false;
         if(session->pcb) {
-            tcp_abort(session->pcb);
-            session->pcb = NULL;
-            telnet_state_free(session);
-            return ERR_ABRT;
+            blackbox_event(BB_EVT_TELNET_STALE_ABORT, 3, 0);
+            telnet_abort_session(session);
+        }
+    }
+
+    if(session->pcb) {
+        uint32_t idle_ms = (uint32_t)(hal.get_elapsed_ticks() - session->lastRxTime);
+        bool keepalive_probing = false;
+#if LWIP_TCP_KEEPALIVE
+        keepalive_probing = (session->pcb->keep_cnt_sent > 0);
+#endif
+        if(keepalive_probing || idle_ms >= TELNETD_STALE_TAKEOVER_MS) {
+            // Take over half-open/stale session left behind by PC sleep or silent drop.
+            blackbox_event(BB_EVT_TELNET_STALE_ABORT, keepalive_probing ? 1 : 0, idle_ms);
+            telnet_abort_session(session);
+        } else {
+            blackbox_event(BB_EVT_TELNET_REJECT, 0, idle_ms);
+            return ERR_CONN; // Active healthy session, refuse connection
         }
     }
 
@@ -470,6 +536,9 @@ FLASHMEM static err_t telnet_accept (void *arg, struct tcp_pcb *pcb, err_t err)
     tcp_poll(pcb, telnet_poll, TELNETD_POLL_INTERVAL);
     tcp_sent(pcb, telnet_sent);
     tcp_arg(pcb, &streamSession);
+#if LWIP_SO_REUSE
+    ip_set_option(pcb, SOF_REUSEADDR);
+#endif
 #if LWIP_TCP_KEEPALIVE
     pcb->keep_idle = TCP_KEEPIDLE_DEFAULT;
     pcb->keep_intvl = TCP_KEEPINTVL_DEFAULT;
@@ -494,11 +563,28 @@ FLASHMEM void telnet_stream_handler (sessiondata_t *session)
     if(session->pcb == NULL)
         return;
 
+    uint32_t idle_ms = (uint32_t)(hal.get_elapsed_ticks() - session->lastRxTime);
+
+#if LWIP_TCP_KEEPALIVE
+    if(session->pcb->keep_cnt > 0 && session->pcb->keep_cnt_sent >= session->pcb->keep_cnt) {
+        blackbox_event(BB_EVT_TELNET_STALE_ABORT, 2, idle_ms);
+        telnet_abort_session(session);
+        return;
+    }
+#endif
+
+#if TELNETD_APP_RX_TIMEOUT_MS
+    if(idle_ms >= TELNETD_APP_RX_TIMEOUT_MS) {
+        blackbox_event(BB_EVT_TELNET_STALE_ABORT, 4, idle_ms);
+        telnet_abort_session(session);
+        return;
+    }
+#endif
+
 #if TELNETD_JOG_RX_TIMEOUT_MS
     // Safety dead-man watchdog: cancel active jog if no RX activity (heartbeat/? poll/command) arrives
-    if((state_get() & STATE_JOG) &&
-       (uint32_t)(hal.get_elapsed_ticks() - session->lastRxTime) >= TELNETD_JOG_RX_TIMEOUT_MS) {
-        blackbox_event(BB_EVT_JOG_WDG, 0, (uint32_t)(hal.get_elapsed_ticks() - session->lastRxTime));
+    if((state_get() & STATE_JOG) && idle_ms >= TELNETD_JOG_RX_TIMEOUT_MS) {
+        blackbox_event(BB_EVT_JOG_WDG, 0, idle_ms);
         protocol_cancel_jog();
         session->lastRxTime = hal.get_elapsed_ticks();
     }
@@ -584,85 +670,86 @@ FLASHMEM void telnetd_poll (void)
 
 FLASHMEM void telnetd_close_connections (void)
 {
-    if(streamSession.pcb != NULL) {
-        tcp_arg(streamSession.pcb, NULL);
-        tcp_recv(streamSession.pcb, NULL);
-        tcp_sent(streamSession.pcb, NULL);
-        tcp_err(streamSession.pcb, NULL);
-        tcp_poll(streamSession.pcb, NULL, 1);
-        tcp_abort(streamSession.pcb);
-        streamSession.pcb = NULL;
-    }
-    streamClose(&streamSession);
-    telnet_state_free(&streamSession);
+    telnet_abort_session(&streamSession);
 }
 
 FLASHMEM void telnetd_stop (void)
 {
     if(telnet_server.pcb != NULL) {
-
-        if(streamSession.pcb != NULL) {
-
-            tcp_arg(streamSession.pcb, NULL);
-            tcp_recv(streamSession.pcb, NULL);
-            tcp_sent(streamSession.pcb, NULL);
-            tcp_err(streamSession.pcb, NULL);
-            tcp_poll(streamSession.pcb, NULL, 1);
-
-            tcp_abort(streamSession.pcb);
-
-            // Switch grbl I/O stream back to default
-            streamClose(&streamSession);
-        }
-
-        telnet_state_free(&streamSession);
-
+        telnet_abort_session(&streamSession);
         tcp_close(telnet_server.pcb);
-
         telnet_server.pcb = NULL;
     }
 }
 
-FLASHMEM static void onNetworkEvent (const char *interface, network_status_t status)
+FLASHMEM bool telnetd_ensure_listening (uint16_t port)
 {
-    if((telnet_server.link_lost = !status.flags.link_up) && streamSession.pcb) {
-        tcp_arg(streamSession.pcb, NULL);
-        tcp_recv(streamSession.pcb, NULL);
-        tcp_sent(streamSession.pcb, NULL);
-        tcp_err(streamSession.pcb, NULL);
-        tcp_poll(streamSession.pcb, NULL, 1);
-        tcp_abort(streamSession.pcb);
-        streamSession.pcb = NULL;
-        streamClose(&streamSession);
-        telnet_state_free(&streamSession);
+    if(telnet_server.pcb != NULL && telnet_server.pcb->state == LISTEN)
+        return true;
+
+    if(telnet_server.pcb != NULL) {
+        tcp_close(telnet_server.pcb);
+        telnet_server.pcb = NULL;
     }
 
-    on_network_event(interface, status);
+    struct tcp_pcb *pcb = tcp_new();
+    if(pcb == NULL)
+        return false;
+
+#if LWIP_SO_REUSE
+    ip_set_option(pcb, SOF_REUSEADDR);
+#endif
+
+    err_t err = tcp_bind(pcb, IP_ADDR_ANY, port);
+    if(err != ERR_OK) {
+        tcp_abort(pcb);
+        return false;
+    }
+
+    struct tcp_pcb *lpcb = tcp_listen(pcb);
+    if(lpcb == NULL) {
+        tcp_close(pcb);
+        return false;
+    }
+
+    telnet_server.port = port;
+    telnet_server.pcb = lpcb;
+    tcp_arg(telnet_server.pcb, &streamSession);
+    tcp_accept(telnet_server.pcb, telnet_accept);
+
+    return true;
+}
+
+FLASHMEM static void onNetworkEvent (const char *interface, network_status_t status)
+{
+    if(!status.flags.link_up) {
+        telnet_server.link_lost = true;
+        if(streamSession.pcb)
+            telnet_abort_session(&streamSession);
+    } else if(status.changed.link_up) {
+        // Link Down -> Link Up: clear stale session state and guarantee listener is active.
+        telnet_server.link_lost = false;
+        if(streamSession.pcb)
+            telnet_abort_session(&streamSession);
+        if(telnet_server.port)
+            telnetd_ensure_listening(telnet_server.port);
+    }
+
+    if(on_network_event)
+        on_network_event(interface, status);
 }
 
 FLASHMEM bool telnetd_init (uint16_t port)
 {
-    err_t err = ERR_VAL;
+    if(rx_mux == NULL && (rx_mux = xSemaphoreCreateMutex()) == NULL)
+        return false;
 
-    if((rx_mux = xSemaphoreCreateMutex())) {
-
-        struct tcp_pcb *pcb = tcp_new();
-
-        telnet_server.port = port;
-
-        if((err = tcp_bind(pcb, IP_ADDR_ANY, port)) == ERR_OK) {
-
-            on_network_event = networking.event;
-            networking.event = onNetworkEvent;
-
-            telnet_server.pcb = tcp_listen(pcb);
-
-            tcp_arg(telnet_server.pcb, &streamSession);
-            tcp_accept(telnet_server.pcb, telnet_accept);
-        }
+    if(on_network_event == NULL) {
+        on_network_event = networking.event;
+        networking.event = onNetworkEvent;
     }
 
-    return err == ERR_OK;
+    return telnetd_ensure_listening(port);
 }
 
 #endif //  TELNET_ENABLE

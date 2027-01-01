@@ -50,7 +50,9 @@ typedef enum {
     BB_EVT_TELNET_ERR = 11,
     BB_EVT_JOG_WDG = 12,
     BB_EVT_ALARM = 13,
-    BB_EVT_PARSE_ERR = 14
+    BB_EVT_PARSE_ERR = 14,
+    BB_EVT_TELNET_STALE_ABORT = 15,
+    BB_EVT_NET_FAILSAFE = 16
 } bb_event_type_t;
 
 typedef struct {

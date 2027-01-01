@@ -39,6 +39,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #pragma once
 
 bool telnetd_init (uint16_t port);
+bool telnetd_ensure_listening (uint16_t port);
 void telnetd_poll (void);
 void telnetd_stop (void);
 void telnetd_close_connections (void);
