@@ -419,14 +419,43 @@ static void enet_process (void *data)
         if(wiz_diag.sr_err == 1U || (wiz_diag.sr_err % 100U) == 0U)
             blackbox_event(BB_EVT_MACRAW_ERR, (int16_t)(((uint16_t)wiz_diag.last_phy << 8) | sr), wiz_diag.last_ver);
 
+#if (_WIZCHIP_ == W5500)
+        bool ver_bad = (wiz_diag.last_ver != 0x04);
+#elif (_WIZCHIP_ == W5100S)
+        bool ver_bad = (wiz_diag.last_ver != 0x51);
+#else
+        bool ver_bad = false;
+#endif
+        if(ver_bad && (wiz_diag.sr_err == 1U || (wiz_diag.sr_err % 50U) == 0U))
+            blackbox_event(BB_EVT_SPI_ERR, (int16_t)wiz_diag.last_ver, wiz_diag.sr_err);
+
         uint32_t now = hal.get_elapsed_ticks();
         if((uint32_t)(now - last_reopen_tick) >= 200) {
             last_reopen_tick = now;
             packet.len = 0;
-            if(networking_ismemnull(wiz_diag.last_shar, 6)) {
-                wiz_diag.shar_rst++;
-                blackbox_event(BB_EVT_SHAR_RST, 0, wiz_diag.shar_rst);
+            bool shar_zero = networking_ismemnull(wiz_diag.last_shar, 6);
+            if(shar_zero || ver_bad) {
+#if (_WIZCHIP_ == W5500)
+                uint8_t memsize[2][8] = {{8, 0, 0, 0, 0, 0, 0, 0}, {8, 0, 0, 0, 0, 0, 0, 0}};
+                ctlwizchip(CW_INIT_WIZCHIP, (void *)memsize);
+#elif (_WIZCHIP_ == W5100S)
+                uint8_t memsize[2][4] = {{8, 0, 0, 0}, {8, 0, 0, 0}};
+                ctlwizchip(CW_INIT_WIZCHIP, (void *)memsize);
+#endif
+                if(shar_zero) {
+                    wiz_diag.shar_rst++;
+                    blackbox_event(BB_EVT_SHAR_RST, 0, wiz_diag.shar_rst);
+                }
                 setSHAR(networking_ismemnull(network.mac, 6) ? mac : network.mac);
+#if (_WIZCHIP_ == W5500)
+                wiz_PhyConf phyconf = {
+                    .by = PHY_CONFBY_SW,
+                    .mode = PHY_MODE_AUTONEGO,
+                    .speed = PHY_SPEED_100,
+                    .duplex = PHY_DUPLEX_FULL
+                };
+                ctlwizchip(CW_SET_PHYCONF, &phyconf);
+#endif
             }
             int8_t rc = socket(SOCKET_MACRAW, Sn_MR_MACRAW, network.telnet_port, 0x00);
             wiz_diag.last_rc = rc;

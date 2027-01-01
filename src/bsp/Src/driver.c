@@ -2420,11 +2420,13 @@ static bool driver_setup (settings_t *settings)
 
             GPIO_Init.Pin = outputpin[i].bit = 1 << outputpin[i].pin;
             GPIO_Init.Mode = outputpin[i].mode.open_drain ? GPIO_MODE_OUTPUT_OD : GPIO_MODE_OUTPUT_PP;
+            GPIO_Init.Pull = outputpin[i].id == Output_SPIRST ? GPIO_PULLUP : GPIO_NOPULL;
 
             if(outputpin[i].group == PinGroup_MotorChipSelect ||
                 outputpin[i].group == PinGroup_MotorUART ||
                  outputpin[i].id == Output_SPICS ||
-                  outputpin[i].group == PinGroup_StepperEnable)
+                  outputpin[i].id == Output_SPIRST ||
+                   outputpin[i].group == PinGroup_StepperEnable)
                 outputpin[i].port->ODR |= outputpin[i].bit;
             else if(outputpin[i].group == PinGroup_AuxOutput ||
                      outputpin[i].group == PinGroup_StepperStep ||
