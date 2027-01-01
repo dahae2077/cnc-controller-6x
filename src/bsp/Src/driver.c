@@ -2418,15 +2418,16 @@ static bool driver_setup (settings_t *settings)
                outputpin[i].id == Output_SpindlePWM ||
                 outputpin[i].id == Output_Spindle1PWM)) {
 
+            bool is_active_low_ctrl = (outputpin[i].id == Output_SPIRST) ||
+                                      (outputpin[i].group == PinGroup_SPICS) ||
+                                      (outputpin[i].group == PinGroup_MotorChipSelect) ||
+                                      (outputpin[i].group == PinGroup_MotorUART);
+
             GPIO_Init.Pin = outputpin[i].bit = 1 << outputpin[i].pin;
             GPIO_Init.Mode = outputpin[i].mode.open_drain ? GPIO_MODE_OUTPUT_OD : GPIO_MODE_OUTPUT_PP;
-            GPIO_Init.Pull = outputpin[i].id == Output_SPIRST ? GPIO_PULLUP : GPIO_NOPULL;
+            GPIO_Init.Pull = is_active_low_ctrl ? GPIO_PULLUP : GPIO_NOPULL;
 
-            if(outputpin[i].group == PinGroup_MotorChipSelect ||
-                outputpin[i].group == PinGroup_MotorUART ||
-                 outputpin[i].id == Output_SPICS ||
-                  outputpin[i].id == Output_SPIRST ||
-                   outputpin[i].group == PinGroup_StepperEnable)
+            if(is_active_low_ctrl || outputpin[i].group == PinGroup_StepperEnable)
                 outputpin[i].port->ODR |= outputpin[i].bit;
             else if(outputpin[i].group == PinGroup_AuxOutput ||
                      outputpin[i].group == PinGroup_StepperStep ||
