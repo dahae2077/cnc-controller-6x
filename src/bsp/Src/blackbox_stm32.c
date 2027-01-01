@@ -168,12 +168,69 @@ void blackbox_stm32_report(void)
     }
 }
 
+static void emit_base64_lines(const uint8_t *data, size_t len)
+{
+    static const char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char line[84];
+    size_t pos = 0;
+    size_t i = 0;
+
+    while(i < len) {
+        size_t rem = len - i;
+        uint32_t a = data[i++];
+        uint32_t b = (i < len) ? data[i++] : 0U;
+        uint32_t c = (i < len) ? data[i++] : 0U;
+
+        uint32_t triple = (a << 16) | (b << 8) | c;
+        line[pos++] = tbl[(triple >> 18) & 0x3FU];
+        line[pos++] = tbl[(triple >> 12) & 0x3FU];
+        line[pos++] = (rem >= 2U) ? tbl[(triple >> 6) & 0x3FU] : '=';
+        line[pos++] = (rem >= 3U) ? tbl[triple & 0x3FU] : '=';
+
+        if(pos >= 76U) {
+            line[pos++] = '\r';
+            line[pos++] = '\n';
+            line[pos] = '\0';
+            hal.stream.write(line);
+            pos = 0;
+        }
+    }
+
+    if(pos > 0) {
+        line[pos++] = '\r';
+        line[pos++] = '\n';
+        line[pos] = '\0';
+        hal.stream.write(line);
+    }
+}
+
+static void blackbox_stm32_report_bin(void)
+{
+    char header[96];
+    uint32_t up = HAL_GetTick();
+    blackbox_set_uptime(g_bb, up);
+
+    snprintf(header, sizeof(header),
+             "[DIAGBIN:BEGIN ver=%u len=%u crc=0x%08lX]" ASCII_EOL,
+             (unsigned)g_bb->version,
+             (unsigned)sizeof(blackbox_data_t),
+             (unsigned long)g_bb->crc32);
+    hal.stream.write(header);
+
+    emit_base64_lines((const uint8_t *)g_bb, sizeof(blackbox_data_t));
+    hal.stream.write("[DIAGBIN:END]" ASCII_EOL);
+}
+
 static status_code_t diag_execute(sys_state_t state, char *args)
 {
     (void)state;
 
     if(!args || *args == '\0') {
         blackbox_stm32_report();
+        return Status_OK;
+    }
+    if(strcmp(args, "BIN") == 0 || strcmp(args, "bin") == 0) {
+        blackbox_stm32_report_bin();
         return Status_OK;
     }
     if(strcmp(args, "CLR") == 0 || strcmp(args, "clr") == 0) {
@@ -186,7 +243,7 @@ static status_code_t diag_execute(sys_state_t state, char *args)
 }
 
 static const sys_command_t diag_command_list[] = {
-    { "DIAG", diag_execute, { .allow_blocking = On, .noargs = Off }, { .str = " - output blackbox diagnostic snapshot (=CLR to clear)" } }
+    { "DIAG", diag_execute, { .allow_blocking = On, .noargs = Off }, { .str = " - output blackbox diagnostic snapshot (=BIN for raw binary, =CLR to clear)" } }
 };
 
 static sys_commands_t diag_commands = {
