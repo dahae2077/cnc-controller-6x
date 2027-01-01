@@ -63,6 +63,7 @@
 
 #include "networking/networking.h"
 #include "networking/discovery.h"
+#include "networking/utils.h"
 
 #define SOCKET_MACRAW 0
 
@@ -692,6 +693,21 @@ static uint32_t ethernet_get_services (setting_id_t id)
     return (uint32_t)ethernet.services.mask;
 }
 
+static status_code_t ethernet_set_hostname (setting_id_t setting, char *value)
+{
+    if(!is_valid_hostname(value))
+        return Status_InvalidStatement;
+
+    strcpy(ethernet.hostname, value);
+
+    return Status_OK;
+}
+
+static char *ethernet_get_hostname (setting_id_t setting)
+{
+    return ethernet.hostname;
+}
+
 static status_code_t ethernet_set_mac (setting_id_t setting, char *value)
 {
     return networking_string_to_mac(value, ethernet.mac) ? Status_OK : Status_InvalidStatement;
@@ -708,7 +724,7 @@ PROGMEM static const setting_group_detail_t ethernet_groups [] = {
 
 PROGMEM static const setting_detail_t ethernet_settings[] = {
     { Setting_NetworkServices, Group_Networking, "Network Services", NULL, Format_Bitfield, netservices, NULL, NULL, Setting_NonCoreFn, ethernet_set_services, ethernet_get_services, NULL, { .reboot_required = On } },
-    { Setting_Hostname, Group_Networking, "Hostname", NULL, Format_String, "x(32)", NULL, "32", Setting_NonCore, ethernet.hostname, NULL, NULL, { .reboot_required = On } },
+    { Setting_Hostname, Group_Networking, "Hostname", NULL, Format_String, "x(32)", "1", "32", Setting_NonCoreFn, ethernet_set_hostname, ethernet_get_hostname, NULL, { .reboot_required = On } },
     { Setting_IpMode, Group_Networking, "IP Mode", NULL, Format_RadioButtons, "Static,DHCP,AutoIP", NULL, NULL, Setting_NonCore, &ethernet.ip_mode, NULL, NULL, { .reboot_required = On } },
     { Setting_IpAddress, Group_Networking, "IP Address", NULL, Format_IPv4, NULL, NULL, NULL, Setting_NonCoreFn, ethernet_set_ip, ethernet_get_ip, NULL, { .reboot_required = On } },
     { Setting_Gateway, Group_Networking, "Gateway", NULL, Format_IPv4, NULL, NULL, NULL, Setting_NonCoreFn, ethernet_set_ip, ethernet_get_ip, NULL, { .reboot_required = On } },
@@ -741,7 +757,7 @@ PROGMEM static const setting_detail_t ethernet_settings[] = {
 
 PROGMEM static const setting_descr_t ethernet_settings_descr[] = {
     { Setting_NetworkServices, "Network services/protocols to enable." },
-    { Setting_Hostname, "Network hostname." },
+    { Setting_Hostname, "Network hostname (sent via DHCP option 12). Allowed: letters, digits, '-' (1-32 chars)." },
     { Setting_IpMode, "IP Mode." },
     { Setting_IpAddress, "Static IP address." },
     { Setting_Gateway, "Static gateway address." },
